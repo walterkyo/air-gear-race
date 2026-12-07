@@ -100,7 +100,7 @@ const _frameScratch = {
   zoneIndex: 0
 };
 
-export function stepRacer(racer, inputMask, prevInputMask, dt, track, world) {
+export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, analog = null) {
   const road = ROADS[racer.road] || ROADS.wind;
   const spec = SPECS[racer.spec] || SPECS.balanced;
 
@@ -130,9 +130,14 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world) {
 
   const fwd = (inputMask & INPUT_FWD) !== 0;
   const back = (inputMask & INPUT_BACK) !== 0;
-  const steerLeft = (inputMask & INPUT_LEFT) !== 0;
-  const steerRight = (inputMask & INPUT_RIGHT) !== 0;
-  const steer = (steerRight ? 1 : 0) - (steerLeft ? 1 : 0);
+  const digitalSteer = ((inputMask & INPUT_RIGHT) ? 1 : 0) - ((inputMask & INPUT_LEFT) ? 1 : 0);
+  const hasAnalogSteer = analog && typeof analog.steerAxis === 'number' && Math.abs(analog.steerAxis) > 0.01;
+  const steer = digitalSteer !== 0 ? digitalSteer : (hasAnalogSteer ? Math.max(-1, Math.min(1, analog.steerAxis)) : 0);
+  const steerLeft = steer < -0.2;
+  const steerRight = steer > 0.2;
+  const throttleMul = analog && typeof analog.throttle === 'number' && analog.throttle > 0
+    ? Math.max(0.45, Math.min(1.65, analog.throttle))
+    : 1.0;
   const boostHeld = (inputMask & INPUT_BOOST) !== 0;
 
   // Tick timers
@@ -309,7 +314,7 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world) {
 
   // Forward throttle / brake (AT automatically cruises gently when not braking)
   if (fwd) {
-    racer.vs += accel * dt;
+    racer.vs += accel * throttleMul * dt;
   } else if (back) {
     racer.vs -= 44 * dt;
   } else {
@@ -414,14 +419,15 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world) {
       racer.energy = Math.min(100, racer.energy + 16 * dt);
       racer.trickScore += Math.round(115 * dt);
 
-      // Grind Style Tricks
+      // Grind Style Tricks (gains Energy + Trick Gauge)
       if ((trick1Pressed || trick2Pressed) && racer.trickTimer <= 0) {
         racer.trickType = TRICK_TYPE.GRIND_STYLE;
         racer.trickMaxTimer = 0.36;
         racer.trickTimer = 0.36;
         racer.combo += 1;
-        racer.gauge = Math.min(100, racer.gauge + 12 * spec.trickGaugeMul);
-        racer.trickScore += 85;
+        racer.energy = Math.min(100, racer.energy + 14);
+        racer.gauge = Math.min(100, racer.gauge + 16 * spec.trickGaugeMul);
+        racer.trickScore += 95;
         world.events.push({ type: EVENT.TRICK, slot: racer.slot, data: TRICK_TYPE.GRIND_STYLE });
       }
 
@@ -557,22 +563,19 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world) {
           racer.jumpBuffer = 0; // consumed as landing cushion prep
         }
 
-        // Trick input in mid-air
+        // Merged Trick input in mid-air: grants Drive Energy + Trick Gauge
         if ((trick1Pressed || trick2Pressed) && racer.trickTimer <= 0) {
-          const isCork = trick2Pressed;
-          const dur = (isCork ? 0.54 : 0.36) / spec.airSpinMul;
-          const cost = isCork ? 14 : 8;
-          const hasEnergy = racer.energy >= cost;
-          if (hasEnergy) racer.energy -= cost;
-          const rewardScale = hasEnergy ? 1.0 : 0.55;
+          const isCork = trick2Pressed || (racer.combo % 2 === 1);
+          const dur = (isCork ? 0.44 : 0.36) / spec.airSpinMul;
 
           racer.trickType = isCork ? TRICK_TYPE.CORKSCREW : TRICK_TYPE.SPIN_360;
           racer.trickMaxTimer = dur;
           racer.trickTimer = dur;
           racer.combo += 1;
-          racer.gauge = Math.min(100, racer.gauge + (isCork ? 24 : 15) * spec.trickGaugeMul * rewardScale);
-          racer.bankedEnergy = Math.min(45, racer.bankedEnergy + (isCork ? 24 : 14) * rewardScale);
-          racer.trickScore += Math.round((isCork ? 165 : 95) * rewardScale * (1 + Math.min(4, racer.combo - 1) * 0.15));
+          racer.energy = Math.min(100, racer.energy + 12);
+          racer.gauge = Math.min(100, racer.gauge + 22 * spec.trickGaugeMul);
+          racer.bankedEnergy = Math.min(45, racer.bankedEnergy + 14);
+          racer.trickScore += Math.round(130 * (1 + Math.min(4, racer.combo - 1) * 0.15));
           world.events.push({ type: EVENT.TRICK, slot: racer.slot, data: racer.trickType });
         }
       }

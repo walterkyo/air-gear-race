@@ -176,11 +176,21 @@
       <div class="hud-center">
         <div id="hud-countdown" class="countdown-banner hidden">3</div>
         <div id="hud-status-pills" class="status-pills"></div>
+        <div id="mobile-gesture-hint" class="mobile-gesture-hint hidden">
+          左半邊向下滑加速｜左右傾斜轉向｜右半邊向上滑跳躍
+        </div>
+        <button id="btn-gyro-enable" class="gyro-btn hidden" type="button">📱 點擊啟用陀螺儀轉向</button>
         <div id="hud-land-prompt" class="land-prompt hidden">
           <div class="land-ring"></div>
-          <span>[SPACE] 完美著地!</span>
+          <span>[SPACE / 右上滑] 完美著地!</span>
         </div>
         <div id="hud-popups" class="popups-stack"></div>
+      </div>
+
+      <div id="touch-controls" class="touch-controls">
+        <button id="btn-touch-boost" class="touch-btn touch-boost" type="button">⚡ 加速<small>SHIFT</small></button>
+        <button id="btn-touch-trick" class="touch-btn touch-trick" type="button">✨ 特技<small>E / 蓄能</small></button>
+        <button id="btn-touch-ult" class="touch-btn touch-ult" type="button" disabled>👑 大絕<small>F</small></button>
       </div>
 
       <div class="hud-bottom">

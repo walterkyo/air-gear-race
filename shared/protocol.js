@@ -5,14 +5,15 @@ const INPUT_BYTES = 11;
 const SNAP_HEADER_BYTES = 15;
 const RACER_STRIDE = 34;
 
-export function encodeInput(seq, inputMask, clientTick) {
+export function encodeInput(seq, inputMask, clientTick, steerAxis = 0, throttle = 1.0) {
   const buf = new ArrayBuffer(INPUT_BYTES);
   const dv = new DataView(buf);
   dv.setUint8(0, MSG_INPUT);
   dv.setUint16(1, seq & 0xffff, true);
   dv.setUint16(3, inputMask & 0xffff, true);
   dv.setUint32(5, clientTick >>> 0, true);
-  dv.setUint16(9, 0, true);
+  dv.setInt8(9, Math.max(-127, Math.min(127, Math.round(steerAxis * 127))));
+  dv.setUint8(10, Math.max(0, Math.min(255, Math.round(throttle * 128))));
   return buf;
 }
 
@@ -23,7 +24,9 @@ export function decodeInput(buf) {
     type: MSG_INPUT,
     seq: view.getUint16(1, true),
     inputMask: view.getUint16(3, true),
-    clientTick: view.getUint32(5, true)
+    clientTick: view.getUint32(5, true),
+    steerAxis: view.getInt8(9) / 127,
+    throttle: view.getUint8(10) / 128
   };
 }
 

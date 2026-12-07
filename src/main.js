@@ -114,11 +114,70 @@ let prevLocalFlags = 0;
 let prevLocalTrickTimer = 0;
 let pendingInviteJoin = null;
 
-// Input handling
+// Input handling (Keyboard + Mobile Gestures + Gyroscope + Shift-Toggle Boost)
 const keysDown = new Set();
+let boostToggled = false;
+
+let mobileFwdTimer = 0;
+let mobileThrottle = 1.0;
+let mobileJumpTimer = 0;
+let mobileTrickTimer = 0;
+let mobileUltTimer = 0;
+
+let gyroSteerAxis = 0;
+let gyroListening = false;
+
+function handleDeviceOrientation(e) {
+  const isLandscape = window.innerWidth > window.innerHeight;
+  let rawDeg = isLandscape ? (e.beta ?? 0) : (e.gamma ?? 0);
+  if (isLandscape && window.screen?.orientation?.angle === 270) {
+    rawDeg = -rawDeg;
+  }
+  const deadzone = 4;
+  const maxTilt = 32;
+  if (Math.abs(rawDeg) <= deadzone) {
+    gyroSteerAxis = 0;
+    return;
+  }
+  const sign = rawDeg > 0 ? 1 : -1;
+  const norm = Math.min(1, (Math.abs(rawDeg) - deadzone) / (maxTilt - deadzone));
+  gyroSteerAxis = sign * norm;
+}
+
+async function enableGyroscope(fromExplicitButton = false) {
+  if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
+  const needsPermission = typeof DeviceOrientationEvent.requestPermission === 'function';
+  if (needsPermission) {
+    try {
+      const res = await DeviceOrientationEvent.requestPermission();
+      if (res === 'granted') {
+        if (!gyroListening) {
+          window.addEventListener('deviceorientation', handleDeviceOrientation);
+          gyroListening = true;
+        }
+        hud.setGyroPromptVisible(false);
+      } else if (fromExplicitButton) {
+        hud.showToast('請允許動作與方向感測器以使用陀螺儀轉向');
+      }
+    } catch {
+      if (fromExplicitButton) hud.setGyroPromptVisible(true);
+    }
+  } else {
+    if (!gyroListening) {
+      window.addEventListener('deviceorientation', handleDeviceOrientation);
+      gyroListening = true;
+    }
+    hud.setGyroPromptVisible(false);
+  }
+}
+
 window.addEventListener('keydown', (e) => {
   audio.unlock();
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
+  if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
+    boostToggled = !boostToggled;
+    hud.setBoostToggled(boostToggled);
+  }
   keysDown.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
     e.preventDefault();
@@ -127,20 +186,88 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keysDown.delete(e.code);
 });
-window.addEventListener('blur', () => keysDown.clear());
+window.addEventListener('blur', () => {
+  keysDown.clear();
+  boostToggled = false;
+  hud.setBoostToggled(false);
+});
 
-function readInputMask() {
+// Touch Gesture Tracking (Left: top-to-bottom swipe = pump forward; Right: bottom-to-top swipe = jump)
+const activeTouches = new Map();
+
+function onTouchStart(e) {
+  if (appMode !== 'race') return;
+  if (e.target && e.target.closest('button')) return;
+  audio.unlock();
+  for (const t of e.changedTouches) {
+    activeTouches.set(t.identifier, {
+      side: t.clientX < window.innerWidth * 0.5 ? 'left' : 'right',
+      startY: t.clientY,
+      lastY: t.clientY,
+      lastTime: performance.now(),
+      jumped: false
+    });
+  }
+}
+
+function onTouchMove(e) {
+  if (appMode !== 'race') return;
+  const now = performance.now();
+  for (const t of e.changedTouches) {
+    const rec = activeTouches.get(t.identifier);
+    if (!rec) continue;
+    const dy = t.clientY - rec.lastY;
+    const dtMs = Math.max(8, now - rec.lastTime);
+
+    if (rec.side === 'left') {
+      // Top-to-bottom swipe pumps forward; faster swipe = stronger acceleration
+      if (dy > 2) {
+        const pxPerSec = (dy / dtMs) * 1000;
+        const speedRatio = Math.max(0.65, Math.min(1.65, 0.55 + pxPerSec / 950));
+        mobileThrottle = Math.max(mobileThrottle * 0.85, speedRatio);
+        mobileFwdTimer = 0.44;
+      }
+    } else if (!rec.jumped) {
+      // Bottom-to-top swipe on right half triggers Jump / Air-Cushion Landing
+      const totalUp = rec.startY - t.clientY;
+      if (totalUp >= 26) {
+        mobileJumpTimer = 0.14;
+        rec.jumped = true;
+      }
+    }
+
+    rec.lastY = t.clientY;
+    rec.lastTime = now;
+  }
+}
+
+function onTouchEnd(e) {
+  for (const t of e.changedTouches) {
+    activeTouches.delete(t.identifier);
+  }
+}
+
+window.addEventListener('touchstart', onTouchStart, { passive: true });
+window.addEventListener('touchmove', onTouchMove, { passive: true });
+window.addEventListener('touchend', onTouchEnd, { passive: true });
+window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+function readPlayerInput() {
   let m = 0;
-  if (keysDown.has('KeyW') || keysDown.has('ArrowUp')) m |= INPUT_FWD;
+  const keyFwd = keysDown.has('KeyW') || keysDown.has('ArrowUp');
+  if (keyFwd || mobileFwdTimer > 0) m |= INPUT_FWD;
   if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) m |= INPUT_BACK;
   if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) m |= INPUT_LEFT;
   if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) m |= INPUT_RIGHT;
-  if (keysDown.has('Space')) m |= INPUT_JUMP;
-  if (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight')) m |= INPUT_BOOST;
-  if (keysDown.has('KeyE')) m |= INPUT_TRICK1;
-  if (keysDown.has('KeyQ')) m |= INPUT_TRICK2;
-  if (keysDown.has('KeyF')) m |= INPUT_ULT;
-  return m;
+  if (keysDown.has('Space') || mobileJumpTimer > 0) m |= INPUT_JUMP;
+  if (boostToggled) m |= INPUT_BOOST;
+  if (keysDown.has('KeyE') || keysDown.has('KeyQ') || mobileTrickTimer > 0) m |= INPUT_TRICK1;
+  if (keysDown.has('KeyF') || mobileUltTimer > 0) m |= INPUT_ULT;
+
+  const digitalSteer = ((m & INPUT_RIGHT) ? 1 : 0) - ((m & INPUT_LEFT) ? 1 : 0);
+  const steerAxis = digitalSteer !== 0 ? digitalSteer : gyroSteerAxis;
+  const throttle = keyFwd ? 1.0 : (mobileFwdTimer > 0 ? mobileThrottle : 1.0);
+  return { inputMask: m, steerAxis, throttle };
 }
 
 function clearRaceMeshes() {
@@ -267,10 +394,12 @@ const hud = createHudController({
   },
   onQuickPlay: (profile) => {
     audio.unlock();
+    enableGyroscope(false);
     network.sendJson({ type: 'quick_play', ...profile });
   },
   onCreateRoom: (payload) => {
     audio.unlock();
+    enableGyroscope(false);
     network.sendJson({ type: 'create_room', ...payload });
   },
   onJoinRoom: (code, profile) => {
@@ -292,6 +421,7 @@ const hud = createHudController({
   },
   onStartRace: () => {
     audio.unlock();
+    enableGyroscope(false);
     network.sendJson({ type: 'start_race' });
   },
   onRematch: () => {
@@ -300,6 +430,22 @@ const hud = createHudController({
   onToggleMute: () => {
     const muted = audio.toggleMute();
     hud.updateMuteLabel(muted);
+  },
+  onTouchBoost: () => {
+    audio.unlock();
+    boostToggled = !boostToggled;
+    hud.setBoostToggled(boostToggled);
+  },
+  onTouchTrick: () => {
+    audio.unlock();
+    mobileTrickTimer = 0.14;
+  },
+  onTouchUlt: () => {
+    audio.unlock();
+    mobileUltTimer = 0.14;
+  },
+  onEnableGyro: () => {
+    enableGyroscope(true);
   }
 });
 
@@ -312,6 +458,17 @@ function startLocalRaceView(roster, countdownMs) {
   raceTimeMs = 0;
   localTick = 0;
   prevInputMask = 0;
+  boostToggled = false;
+  mobileFwdTimer = 0;
+  mobileJumpTimer = 0;
+  mobileTrickTimer = 0;
+  mobileUltTimer = 0;
+  hud.setBoostToggled(false);
+  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && !gyroListening) {
+    hud.setGyroPromptVisible(true);
+  } else {
+    enableGyroscope(false);
+  }
   physAccum = 0;
   visualOffset = { s: 0, x: 0, y: 0 };
   camShake = 0;
@@ -474,7 +631,7 @@ function reconcileLocalRacer(auth) {
     localWorld.events = [];
     for (let i = 0; i < pendingInputs.length; i++) {
       const inp = pendingInputs[i];
-      stepRacer(localRacer, inp.inputMask, inp.prevInputMask, FIXED_DT, track, localWorld);
+      stepRacer(localRacer, inp.inputMask, inp.prevInputMask, FIXED_DT, track, localWorld, inp.analog);
     }
   }
 
@@ -576,11 +733,23 @@ function animate() {
       localWorld.raceTimeMs = raceTimeMs;
       localWorld.events = [];
 
-      const inputMask = readInputMask();
-      stepRacer(localRacer, inputMask, prevInputMask, FIXED_DT, track, localWorld);
-      const seq = network.sendInput(inputMask, localTick);
+      mobileFwdTimer = Math.max(0, mobileFwdTimer - FIXED_DT);
+      mobileJumpTimer = Math.max(0, mobileJumpTimer - FIXED_DT);
+      mobileTrickTimer = Math.max(0, mobileTrickTimer - FIXED_DT);
+      mobileUltTimer = Math.max(0, mobileUltTimer - FIXED_DT);
+      if (mobileFwdTimer <= 0) mobileThrottle = 1.0;
+
+      if (boostToggled && localRacer.energy <= 1) {
+        boostToggled = false;
+        hud.setBoostToggled(false);
+      }
+
+      const { inputMask, steerAxis, throttle } = readPlayerInput();
+      const analog = { steerAxis, throttle };
+      stepRacer(localRacer, inputMask, prevInputMask, FIXED_DT, track, localWorld, analog);
+      const seq = network.sendInput(inputMask, localTick, steerAxis, throttle);
       if (seq > 0) {
-        pendingInputs.push({ seq, inputMask, prevInputMask });
+        pendingInputs.push({ seq, inputMask, prevInputMask, analog });
         if (pendingInputs.length > 90) pendingInputs.shift();
       }
       prevInputMask = inputMask;

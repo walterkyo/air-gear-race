@@ -214,6 +214,8 @@ export class RaceRoom {
     if (!member) return;
     member.inputMask = decoded.inputMask;
     member.ackSeq = decoded.seq;
+    member.steerAxis = decoded.steerAxis || 0;
+    member.throttle = decoded.throttle > 0 ? decoded.throttle : 1.0;
   }
 
   startRace(clientId) {
@@ -393,7 +395,15 @@ export class RaceRoom {
         const mask = human ? human.inputMask : 0;
         const prevMask = human ? human.prevInputMask : 0;
         if (human) r.ackSeq = human.ackSeq;
-        stepRacer(r, mask, prevMask, dt, this.track, this.world);
+        stepRacer(
+          r,
+          mask,
+          prevMask,
+          dt,
+          this.track,
+          this.world,
+          human ? { steerAxis: human.steerAxis || 0, throttle: human.throttle || 1.0 } : null
+        );
         if (human) human.prevInputMask = mask;
       }
     }

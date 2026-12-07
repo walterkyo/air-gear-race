@@ -106,11 +106,11 @@ export function createNetworkClient(callbacks) {
     }
   }
 
-  function sendInput(inputMask, clientTick) {
+  function sendInput(inputMask, clientTick, steerAxis = 0, throttle = 1.0) {
     if (!ws || ws.readyState !== WebSocket.OPEN) return 0;
     inputSeq = (inputSeq + 1) & 0xffff;
     if (inputSeq === 0) inputSeq = 1;
-    ws.send(encodeInput(inputSeq, inputMask, clientTick));
+    ws.send(encodeInput(inputSeq, inputMask, clientTick, steerAxis, throttle));
     return inputSeq;
   }
 

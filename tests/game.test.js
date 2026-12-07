@@ -486,3 +486,38 @@ test('Server CORS, region health, backend-only root, and ALLOWED_ORIGINS enforce
   }
 });
 
+test('Analog gyro steering, swipe throttle scaling, and merged Trick Energy+Gauge gain', () => {
+  const track = createTrack();
+
+  // Binary analog input round-trip
+  const buf = encodeInput(7, INPUT_FWD, 123, -0.65, 1.5);
+  const dec = decodeInput(buf);
+  assert.ok(Math.abs(dec.steerAxis - -0.65) < 0.02);
+  assert.ok(Math.abs(dec.throttle - 1.5) < 0.02);
+
+  // Larger gyro tilt yields faster lateral movement
+  const rSmall = createRacerState(0, { road: 'wind', spec: 'balanced' });
+  const rLarge = createRacerState(1, { road: 'wind', spec: 'balanced' });
+  stepRacer(rSmall, INPUT_FWD, 0, FIXED_DT, track, makeWorld([rSmall]), { steerAxis: 0.25, throttle: 1.0 });
+  stepRacer(rLarge, INPUT_FWD, 0, FIXED_DT, track, makeWorld([rLarge]), { steerAxis: 0.9, throttle: 1.0 });
+  assert.ok(rLarge.vx > rSmall.vx * 2, `Expected larger gyro tilt to steer faster: ${rLarge.vx} vs ${rSmall.vx}`);
+
+  // Faster swipe throttle yields stronger forward acceleration
+  const rSlow = createRacerState(0, { road: 'wind', spec: 'balanced' });
+  const rFast = createRacerState(1, { road: 'wind', spec: 'balanced' });
+  stepRacer(rSlow, INPUT_FWD, 0, FIXED_DT, track, makeWorld([rSlow]), { steerAxis: 0, throttle: 0.7 });
+  stepRacer(rFast, INPUT_FWD, 0, FIXED_DT, track, makeWorld([rFast]), { steerAxis: 0, throttle: 1.5 });
+  assert.ok(rFast.vs > rSlow.vs, `Expected higher swipe throttle to accelerate faster: ${rFast.vs} vs ${rSlow.vs}`);
+
+  // Merged Trick in mid-air gains both Drive Energy and Trick Gauge
+  const rTrick = createRacerState(0, { road: 'wind', spec: 'balanced' });
+  rTrick.y = 4.0;
+  rTrick.vy = 2.0;
+  rTrick.energy = 40;
+  rTrick.gauge = 10;
+  stepRacer(rTrick, INPUT_FWD | INPUT_TRICK1, INPUT_FWD, FIXED_DT, track, makeWorld([rTrick]));
+  assert.ok(rTrick.energy > 40, `Expected merged Trick to gain energy, got ${rTrick.energy}`);
+  assert.ok(rTrick.gauge > 10, `Expected merged Trick to gain gauge, got ${rTrick.gauge}`);
+});
+
+
