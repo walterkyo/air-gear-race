@@ -214,10 +214,10 @@ export function createHudController(handlers) {
 
     const canStart = amHost && (room.fillBots || room.members.length >= 2);
     el.btnStartRace.disabled = !canStart;
-    el.btnStartRace.textContent = amHost ? '🔥 開始競速 // START' : '等待房主開賽...';
+    el.btnStartRace.textContent = amHost ? '🔥 開始競速' : '等待房主開賽...';
 
     const me = room.members.find((m) => m.slot === mySlot);
-    el.btnReady.textContent = me?.ready ? '✓ 已準備 (取消)' : '✓ 準備完成 // READY';
+    el.btnReady.textContent = me?.ready ? '✓ 已準備' : '✓ 準備';
 
     el.roomRoster.innerHTML = '';
     const humanBySlot = new Map(room.members.map((m) => [m.slot, m]));
