@@ -749,8 +749,8 @@ function animate() {
 
   if (appMode === 'lobby') {
     // Showcase turntable camera overlooking Shinonome Rooftop Start Plaza
-    lobbySkater.root.rotation.y = timeSec * 0.75;
-    lobbySkater.updatePose({ vs: 22, vx: 0, flags: 0, trickTimer: 0 }, timeSec);
+    lobbySkater.root.rotation.y = Math.PI + timeSec * 0.65;
+    lobbySkater.updatePose({ vs: 18, vx: 0, flags: 0, trickTimer: 0, isLobby: true }, timeSec);
     const p = lobbySkater.root.position;
     camera.up.set(0, 1, 0);
     camera.fov += (52 - camera.fov) * 0.1;

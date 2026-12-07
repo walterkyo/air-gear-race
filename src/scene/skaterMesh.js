@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import {
   CHARACTERS,
   ROADS,
@@ -14,6 +15,58 @@ import {
 } from '../../shared/constants.js';
 import { addOutline, createToonMaterial } from './toonMaterials.js';
 import { buildRider, FIG } from './characters.js';
+
+let charTemplate = null;
+let charLoadPromise = null;
+
+function loadSharedCharTemplate() {
+  if (charTemplate) return Promise.resolve(charTemplate);
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (charLoadPromise) return charLoadPromise;
+
+  const loader = new GLTFLoader();
+  charLoadPromise = new Promise((resolve) => {
+    loader.load(
+      '/models/char1.glb',
+      (gltf) => {
+        const group = gltf.scene || gltf.scenes?.[0];
+        if (!group) {
+          resolve(null);
+          return;
+        }
+        const meshes = [];
+        group.traverse((child) => {
+          if (child.isMesh) meshes.push(child);
+        });
+        for (const child of meshes) {
+          const oldMat = child.material;
+          const map = oldMat?.map || null;
+          if (map) {
+            map.colorSpace = THREE.SRGBColorSpace;
+            map.flipY = false;
+            map.needsUpdate = true;
+          }
+          const basicMat = new THREE.MeshBasicMaterial({
+            map,
+            side: THREE.DoubleSide
+          });
+          child.material = basicMat;
+          if (oldMat && oldMat !== basicMat) {
+            oldMat.dispose?.();
+          }
+        }
+        charTemplate = group;
+        resolve(charTemplate);
+      },
+      undefined,
+      (err) => {
+        console.warn('Failed to load /models/char1.glb, keeping procedural fallback:', err);
+        resolve(null);
+      }
+    );
+  });
+  return charLoadPromise;
+}
 
 function createNameplateSprite(name, colorHex) {
   const canvas = document.createElement('canvas');
@@ -53,15 +106,59 @@ export function createSkaterMesh(options = {}) {
   const visualPivot = new THREE.Group();
   root.add(visualPivot);
 
-  const roadInfo = ROADS[road] || ROADS.wind;
+  let currentRoadInfo = ROADS[road] || ROADS.wind;
   const charId = CHARACTERS[char] ? char : 'jin';
 
-  // 8.5-head articulated rider (see characters.js)
-  const rider = buildRider(charId, roadInfo);
-  visualPivot.add(rider.body);
-  const { pelvis, spine, head, arms, legs, coat, tail, scarf } = rider.bones;
+  // Procedural 8.5-head rider created only in non-browser tests or if GLB load fails
+  let rider = null;
+  let bones = null;
+  function ensureProceduralRider() {
+    if (rider || disposed) return;
+    rider = buildRider(charId, currentRoadInfo);
+    visualPivot.add(rider.body);
+    bones = rider.bones;
+  }
 
-  const goggleMat = createToonMaterial({ color: roadInfo.accent, emissive: roadInfo.color, emissiveIntensity: 0.78 });
+  const modelHolder = new THREE.Group();
+  visualPivot.add(modelHolder);
+  let glbLoaded = false;
+  let disposed = false;
+
+  function attachTemplate(template) {
+    if (disposed || glbLoaded) return;
+    if (!template) {
+      ensureProceduralRider();
+      return;
+    }
+    const instance = template.clone();
+    modelHolder.add(instance);
+    if (rider) rider.body.visible = false;
+    glbLoaded = true;
+  }
+
+  if (typeof window === 'undefined') {
+    ensureProceduralRider();
+  } else if (charTemplate) {
+    attachTemplate(charTemplate);
+  } else {
+    loadSharedCharTemplate().then(attachTemplate);
+  }
+
+  const goggleMat = createToonMaterial({ color: currentRoadInfo.accent, emissive: currentRoadInfo.color, emissiveIntensity: 0.78 });
+
+  // Road-colored neon under-glow ring beneath the skates
+  const underGlowGeo = new THREE.RingGeometry(0.32, 0.56, 28);
+  const underGlowMat = new THREE.MeshBasicMaterial({
+    color: currentRoadInfo.color,
+    transparent: true,
+    opacity: 0.72,
+    side: THREE.DoubleSide,
+    depthWrite: false
+  });
+  const underGlow = new THREE.Mesh(underGlowGeo, underGlowMat);
+  underGlow.rotation.x = -Math.PI / 2;
+  underGlow.position.set(0, 0.03, -0.05);
+  visualPivot.add(underGlow);
 
   // Regalia Aura (wings / ring visible during Ultimate or Glide)
   const regaliaGroup = new THREE.Group();
@@ -83,7 +180,7 @@ export function createSkaterMesh(options = {}) {
   visualPivot.add(regaliaGroup);
 
   if (showNameplate) {
-    root.add(createNameplateSprite(name, roadInfo.color));
+    root.add(createNameplateSprite(name, currentRoadInfo.color));
   }
 
   // Twin skate light-ribbon trail in world space
@@ -101,7 +198,7 @@ export function createSkaterMesh(options = {}) {
   }
   trailGeo.setIndex(trailIdx);
   const trailMat = new THREE.MeshBasicMaterial({
-    color: roadInfo.color,
+    color: currentRoadInfo.color,
     transparent: true,
     opacity: 0.42,
     side: THREE.DoubleSide,
@@ -113,9 +210,11 @@ export function createSkaterMesh(options = {}) {
 
   function setLoadout(newRoadId) {
     const r = ROADS[newRoadId] || ROADS.wind;
+    currentRoadInfo = r;
     goggleMat.color.set(r.accent);
     goggleMat.emissive.set(r.color);
-    rider.setRoadColors(r.color);
+    underGlowMat.color.set(r.color);
+    if (rider) rider.setRoadColors(r.color);
     trailMat.color.set(r.color);
   }
 
@@ -141,6 +240,56 @@ export function createSkaterMesh(options = {}) {
     let yawY = 0;
     let pitchX = 0;
 
+    if (glbLoaded) {
+      modelHolder.position.y = 0;
+      modelHolder.rotation.set(0, 0, 0);
+
+      if (flags & STATE_WALL_L) {
+        leanZ = -1.31; // ~75° tilt: feet on left wall, head inward (+X)
+      } else if (flags & STATE_WALL_R) {
+        leanZ = 1.31; // ~75° tilt: feet on right wall, head inward (-X)
+      } else if (grinding) {
+        yawY = Math.PI * 0.42;
+        leanZ = Math.sin(timeSec * 14) * 0.08;
+      } else if (state.isLobby || speed < 1) {
+        modelHolder.position.y = Math.sin(timeSec * 2.8) * 0.025;
+      } else {
+        leanZ = Math.max(-0.34, Math.min(0.34, -(state.vx || 0) * 0.022));
+        pitchX = boosting ? -0.26 : airborne ? -0.18 : -0.1;
+        if (!airborne) {
+          const strideFreq = 4.5 + speed * 0.16;
+          const sway = Math.sin(timeSec * strideFreq) * 0.045 * Math.min(1, speed / 18);
+          leanZ += sway;
+          modelHolder.rotation.y = -sway * 0.85;
+          modelHolder.position.y = Math.abs(Math.cos(timeSec * strideFreq)) * 0.028 * Math.min(1, speed / 22);
+        }
+      }
+
+      if ((state.trickTimer || 0) > 0) {
+        const p = 1 - Math.min(1, state.trickTimer / 0.45);
+        if (state.trickType === TRICK_TYPE.CORKSCREW) {
+          yawY += p * Math.PI * 2;
+          pitchX += p * Math.PI * 2;
+        } else {
+          yawY += p * Math.PI * 2;
+        }
+      }
+      if (flags & STATE_STAGGER) {
+        leanZ += Math.sin(timeSec * 36) * 0.35;
+      }
+      visualPivot.rotation.set(pitchX, yawY, leanZ);
+
+      const ultOn = (flags & (STATE_ULT | STATE_GLIDE)) !== 0;
+      underGlow.scale.setScalar(boosting || ultOn ? 1.18 + Math.sin(timeSec * 14) * 0.06 : 1.0);
+      regaliaGroup.visible = ultOn;
+      if (ultOn) {
+        auraRing.rotation.z += 0.12;
+        leftWing.rotation.z = 0.24 + Math.sin(timeSec * 12) * 0.1;
+        rightWing.rotation.z = -0.24 - Math.sin(timeSec * 12) * 0.1;
+      }
+      return;
+    }
+
     if (flags & STATE_WALL_L) {
       leanZ = -1.32; // feet on left wall, head inward (+X)
     } else if (flags & STATE_WALL_R) {
@@ -148,7 +297,7 @@ export function createSkaterMesh(options = {}) {
     } else if (grinding) {
       yawY = Math.PI * 0.42; // sideways stance on rail
       leanZ = Math.sin(timeSec * 14) * 0.08;
-    } else {
+    } else if (!state.isLobby) {
       leanZ = Math.max(-0.32, Math.min(0.32, -(state.vx || 0) * 0.022));
       pitchX = boosting ? -0.2 : -0.06;
     }
@@ -167,9 +316,22 @@ export function createSkaterMesh(options = {}) {
     }
     visualPivot.rotation.set(pitchX, yawY, leanZ);
 
+    // Regalia aura visibility
+    const ultOn = (flags & (STATE_ULT | STATE_GLIDE)) !== 0;
+    underGlow.scale.setScalar(boosting || ultOn ? 1.18 + Math.sin(timeSec * 14) * 0.06 : 1.0);
+    regaliaGroup.visible = ultOn;
+    if (ultOn) {
+      auraRing.rotation.z += 0.12;
+      leftWing.rotation.z = 0.24 + Math.sin(timeSec * 12) * 0.1;
+      rightWing.rotation.z = -0.24 - Math.sin(timeSec * 12) * 0.1;
+    }
+
+    if (!rider || !bones) return;
+    const { pelvis, spine, head, arms, legs, coat, tail, scarf } = bones;
+
     // Targets for the articulated body
     const tCrouch = airborne ? 0.85 : grinding ? 0.55 : boosting ? 0.62 : 0.42;
-    const tLean = airborne ? 0.45 : boosting ? 0.62 : grinding ? 0.2 : 0.34;
+    const tLean = state.isLobby ? 0.05 : airborne ? 0.45 : boosting ? 0.62 : grinding ? 0.2 : 0.34;
     const tArmOut = airborne || walling ? 1.0 : grinding ? 1.2 : 0;
     const tTuck = boosting && !airborne && !grinding ? 1 : 0;
     pose.crouch = approach(pose.crouch, tCrouch, k);
@@ -238,15 +400,6 @@ export function createSkaterMesh(options = {}) {
       scarf.rotation.x = 0.95 - flow * 0.85 + Math.sin(timeSec * 18) * 0.12;
       scarf.rotation.y = Math.cos(timeSec * 13) * 0.16;
     }
-
-    // Regalia aura visibility
-    const ultOn = (flags & (STATE_ULT | STATE_GLIDE)) !== 0;
-    regaliaGroup.visible = ultOn;
-    if (ultOn) {
-      auraRing.rotation.z += 0.12;
-      leftWing.rotation.z = 0.24 + Math.sin(timeSec * 12) * 0.1;
-      rightWing.rotation.z = -0.24 - Math.sin(timeSec * 12) * 0.1;
-    }
   }
 
   function updateTrail(worldPos, rightVec, active) {
@@ -282,10 +435,14 @@ export function createSkaterMesh(options = {}) {
   }
 
   function dispose() {
+    disposed = true;
+    modelHolder.clear();
     trailMesh.parent?.remove(trailMesh);
     trailGeo.dispose();
     trailMat.dispose();
-    rider.dispose();
+    underGlowGeo.dispose();
+    underGlowMat.dispose();
+    if (rider) rider.dispose();
     goggleMat.dispose();
     wingGeo.dispose();
     auraRing.geometry.dispose();
