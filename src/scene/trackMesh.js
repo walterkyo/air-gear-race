@@ -145,7 +145,7 @@ function buildWallGeometry(track, wall) {
     const clampedS = Math.min(wall.sEnd, s);
     const f = track.sampleTrack(clampedS);
     const x = wall.side * (f.halfWidth + 0.12);
-    const u = (clampedS - wall.sStart) / 18;
+    const u = (wall.side < 0 ? 1 : -1) * ((clampedS - wall.sStart) / 18);
 
     const pBot = track.trackToWorld(clampedS, x, 0);
     const pTop = track.trackToWorld(clampedS, x, wall.maxHeight);
