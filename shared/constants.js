@@ -252,13 +252,27 @@ export const EVENT = {
   FINISH: 8
 };
 
-export const BOT_ROSTER = [
-  { name: '南樹 // IKUI', road: 'wind', spec: 'balanced' },
-  { name: '鱷島亞紀人', road: 'fang', spec: 'speed' },
-  { name: '美鞍葛馬', road: 'flame', spec: 'speed' },
-  { name: '希姆 // SIMCA', road: 'wind', spec: 'trick' },
-  { name: '野山野林檎', road: 'water', spec: 'trick' },
-  { name: '佛茶 // BUCCHA', road: 'fang', spec: 'speed' },
-  { name: '斯比特 // SPITFIRE', road: 'flame', spec: 'balanced' },
-  { name: '皇杞樞 // KURURU', road: 'water', spec: 'balanced' }
-];
+// 8 original playable riders (8.5-head manga proportions, built procedurally in src/scene/characters.js)
+export const CHARACTERS = {
+  jin: { name: '迅', enName: 'JIN', road: 'wind', spec: 'balanced', color: '#FF7A1A', tagline: '銀髮疾風・街頭領跑者' },
+  mio: { name: '澪', enName: 'MIO', road: 'water', spec: 'trick', color: '#9B5CFF', tagline: '薄荷馬尾・空中花式' },
+  rei: { name: '零', enName: 'REI', road: 'wind', spec: 'speed', color: '#FFD100', tagline: '黃雨衣・極速短髮' },
+  tetsu: { name: '鐵', enName: 'TETSU', road: 'fang', spec: 'balanced', color: '#7C8B3A', tagline: '辮髮巨漢・重裝衝撞' },
+  kage: { name: '影', enName: 'KAGE', road: 'fang', spec: 'speed', color: '#E0203A', tagline: '面罩忍者・無聲突襲' },
+  hana: { name: '華', enName: 'HANA', road: 'water', spec: 'trick', color: '#00C2B8', tagline: '雙髻少女・水流滑行' },
+  ryu: { name: '龍', enName: 'RYU', road: 'flame', spec: 'balanced', color: '#10A85A', tagline: '長大衣・翠焰之道' },
+  nova: { name: 'NOVA', enName: 'NOVA', road: 'flame', spec: 'speed', color: '#FF2BD6', tagline: '義體騎士・重力推進' }
+};
+export const CHARACTER_IDS = Object.keys(CHARACTERS);
+
+export function sanitizeCharId(id, fallbackIndex = 0) {
+  if (typeof id === 'string' && CHARACTERS[id]) return id;
+  return CHARACTER_IDS[((fallbackIndex % CHARACTER_IDS.length) + CHARACTER_IDS.length) % CHARACTER_IDS.length];
+}
+
+export const BOT_ROSTER = CHARACTER_IDS.map((id) => ({
+  char: id,
+  name: `${CHARACTERS[id].name} // ${CHARACTERS[id].enName}`.replace('NOVA // NOVA', 'NOVA'),
+  road: CHARACTERS[id].road,
+  spec: CHARACTERS[id].spec
+}));

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  CHARACTERS,
   ROADS,
   STATE_AIR,
   STATE_BOOST,
@@ -12,6 +13,7 @@ import {
   TRICK_TYPE
 } from '../../shared/constants.js';
 import { addOutline, createToonMaterial } from './toonMaterials.js';
+import { buildRider, FIG } from './characters.js';
 
 function createNameplateSprite(name, colorHex) {
   const canvas = document.createElement('canvas');
@@ -40,169 +42,31 @@ function createNameplateSprite(name, colorHex) {
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(mat);
   sprite.scale.set(2.45, 0.62, 1);
-  sprite.position.set(0, 2.65, 0);
+  sprite.position.set(0, 2.75, 0);
   return sprite;
 }
 
 export function createSkaterMesh(options = {}) {
-  const { name = 'RIDER', road = 'wind', showNameplate = false } = options;
+  const { name = 'RIDER', road = 'wind', char = 'jin', showNameplate = false } = options;
 
   const root = new THREE.Group();
   const visualPivot = new THREE.Group();
   root.add(visualPivot);
 
   const roadInfo = ROADS[road] || ROADS.wind;
+  const charId = CHARACTERS[char] ? char : 'jin';
 
-  const hoodieMat = createToonMaterial({ color: roadInfo.color });
-  const pantsMat = createToonMaterial({ color: 0x161922 });
-  const skinMat = createToonMaterial({ color: 0xf7cbb2 });
-  const hairMat = createToonMaterial({ color: 0x0b0c10 });
-  const frameMat = createToonMaterial({ color: 0x262c38 });
+  // 8.5-head articulated rider (see characters.js)
+  const rider = buildRider(charId, roadInfo);
+  visualPivot.add(rider.body);
+  const { pelvis, spine, head, arms, legs, coat, tail, scarf } = rider.bones;
+
   const goggleMat = createToonMaterial({ color: roadInfo.accent, emissive: roadInfo.color, emissiveIntensity: 0.78 });
-  const scarfMat = createToonMaterial({ color: roadInfo.accent, emissive: roadInfo.color, emissiveIntensity: 0.25, side: THREE.DoubleSide });
-  const wheelGlowMat = createToonMaterial({ color: roadInfo.color, emissive: roadInfo.color, emissiveIntensity: 0.9 });
-
-  // Torso (street hoodie) + back Air Treck emblem stripe
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.78, 0.38), hoodieMat);
-  torso.position.set(0, 1.15, 0);
-  addOutline(torso, 1.08);
-  visualPivot.add(torso);
-
-  const backStripe = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.56, 0.05), goggleMat);
-  backStripe.position.set(0, 1.16, 0.2);
-  visualPivot.add(backStripe);
-
-  // Oh! great signature split coat-tails flaring behind waist
-  const tailGeo = new THREE.BoxGeometry(0.26, 0.62, 0.06);
-  const leftTailPivot = new THREE.Group();
-  leftTailPivot.position.set(-0.18, 0.86, 0.17);
-  const leftTail = new THREE.Mesh(tailGeo, hoodieMat);
-  leftTail.position.set(0, -0.28, 0);
-  addOutline(leftTail, 1.08);
-  leftTailPivot.add(leftTail);
-  visualPivot.add(leftTailPivot);
-
-  const rightTailPivot = new THREE.Group();
-  rightTailPivot.position.set(0.18, 0.86, 0.17);
-  const rightTail = new THREE.Mesh(tailGeo, hoodieMat);
-  rightTail.position.set(0, -0.28, 0);
-  addOutline(rightTail, 1.08);
-  rightTailPivot.add(rightTail);
-  visualPivot.add(rightTailPivot);
-
-  // Head + Spiky Air Gear Hair + Goggles (facing -Z)
-  const head = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.46, 0.46), skinMat);
-  head.position.set(0, 1.8, 0);
-  addOutline(head, 1.08);
-  visualPivot.add(head);
-
-  const hairBack = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.44, 0.3), hairMat);
-  hairBack.position.set(0, 1.85, 0.11);
-  addOutline(hairBack, 1.07);
-  visualPivot.add(hairBack);
-
-  const hairCrown = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.18, 0.5), hairMat);
-  hairCrown.position.set(0, 2.02, 0.01);
-  addOutline(hairCrown, 1.07);
-  visualPivot.add(hairCrown);
-
-  const spike1 = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.44, 5), hairMat);
-  spike1.position.set(0, 2.19, 0.08);
-  spike1.rotation.x = 0.48;
-  addOutline(spike1, 1.08);
-  const spike2 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.36, 5), hairMat);
-  spike2.position.set(-0.14, 2.13, 0.14);
-  spike2.rotation.set(0.55, 0, 0.35);
-  addOutline(spike2, 1.08);
-  const spike3 = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.36, 5), hairMat);
-  spike3.position.set(0.14, 2.13, 0.14);
-  spike3.rotation.set(0.55, 0, -0.35);
-  addOutline(spike3, 1.08);
-  visualPivot.add(spike1, spike2, spike3);
-
-  const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.16, 0.18), goggleMat);
-  goggles.position.set(0, 1.86, -0.2);
-  addOutline(goggles, 1.07);
-  visualPivot.add(goggles);
-
-  // Flowing Scarf
-  const scarfGroup = new THREE.Group();
-  scarfGroup.position.set(0, 1.52, 0.16);
-  const scarf = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.12, 1.2), scarfMat);
-  scarf.position.set(0, 0, 0.58);
-  addOutline(scarf, 1.08);
-  scarfGroup.add(scarf);
-  visualPivot.add(scarfGroup);
-
-  // Arms
-  const armGeo = new THREE.BoxGeometry(0.2, 0.64, 0.2);
-  const leftArmPivot = new THREE.Group();
-  leftArmPivot.position.set(-0.45, 1.45, 0);
-  const leftArm = new THREE.Mesh(armGeo, hoodieMat);
-  leftArm.position.set(0, -0.26, 0);
-  addOutline(leftArm, 1.08);
-  leftArmPivot.add(leftArm);
-  visualPivot.add(leftArmPivot);
-
-  const rightArmPivot = new THREE.Group();
-  rightArmPivot.position.set(0.45, 1.45, 0);
-  const rightArm = new THREE.Mesh(armGeo, hoodieMat);
-  rightArm.position.set(0, -0.26, 0);
-  addOutline(rightArm, 1.08);
-  rightArmPivot.add(rightArm);
-  visualPivot.add(rightArmPivot);
-
-  // Legs + Chunky Mechanical A-T Rollerblades with Shock Coils
-  const legGeo = new THREE.BoxGeometry(0.26, 0.62, 0.28);
-  const bootGeo = new THREE.BoxGeometry(0.32, 0.24, 0.72);
-  const chassisGeo = new THREE.BoxGeometry(0.24, 0.12, 0.76);
-  const coilGeo = new THREE.CylinderGeometry(0.06, 0.06, 0.18, 8);
-  const wheelGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.34, 12);
-  wheelGeo.rotateZ(Math.PI / 2);
-
-  function buildLeg(xPos) {
-    const pivot = new THREE.Group();
-    pivot.position.set(xPos, 0.78, 0);
-
-    const leg = new THREE.Mesh(legGeo, pantsMat);
-    leg.position.set(0, -0.32, 0);
-    addOutline(leg, 1.08);
-    pivot.add(leg);
-
-    const boot = new THREE.Mesh(bootGeo, hoodieMat);
-    boot.position.set(0, -0.64, -0.06);
-    addOutline(boot, 1.08);
-    pivot.add(boot);
-
-    const chassis = new THREE.Mesh(chassisGeo, frameMat);
-    chassis.position.set(0, -0.76, -0.06);
-    addOutline(chassis, 1.08);
-    pivot.add(chassis);
-
-    const coil = new THREE.Mesh(coilGeo, goggleMat);
-    coil.position.set(0, -0.68, 0.28);
-    coil.rotation.x = 0.35;
-    pivot.add(coil);
-
-    const w1 = new THREE.Mesh(wheelGeo, wheelGlowMat);
-    w1.position.set(0, -0.82, -0.28);
-    addOutline(w1, 1.09);
-    const w2 = new THREE.Mesh(wheelGeo, wheelGlowMat);
-    w2.position.set(0, -0.82, 0.18);
-    addOutline(w2, 1.09);
-    pivot.add(w1, w2);
-
-    visualPivot.add(pivot);
-    return pivot;
-  }
-
-  const leftLegPivot = buildLeg(-0.2);
-  const rightLegPivot = buildLeg(0.2);
 
   // Regalia Aura (wings / ring visible during Ultimate or Glide)
   const regaliaGroup = new THREE.Group();
-  regaliaGroup.position.set(0, 1.25, 0.22);
-  const wingGeo = new THREE.BoxGeometry(1.55, 0.34, 0.08);
+  regaliaGroup.position.set(0, 1.62, 0.22);
+  const wingGeo = new THREE.BoxGeometry(1.55, 0.3, 0.06);
   const leftWing = new THREE.Mesh(wingGeo, goggleMat);
   leftWing.position.set(-0.9, 0.18, 0);
   leftWing.rotation.z = 0.28;
@@ -213,7 +77,7 @@ export function createSkaterMesh(options = {}) {
   addOutline(rightWing, 1.06);
   const auraRing = new THREE.Mesh(new THREE.TorusGeometry(0.98, 0.08, 6, 18), goggleMat);
   auraRing.rotation.x = Math.PI / 2;
-  auraRing.position.set(0, -0.8, -0.2);
+  auraRing.position.set(0, -1.45, -0.2);
   regaliaGroup.add(leftWing, rightWing, auraRing);
   regaliaGroup.visible = false;
   visualPivot.add(regaliaGroup);
@@ -249,21 +113,30 @@ export function createSkaterMesh(options = {}) {
 
   function setLoadout(newRoadId) {
     const r = ROADS[newRoadId] || ROADS.wind;
-    hoodieMat.color.set(r.color);
     goggleMat.color.set(r.accent);
     goggleMat.emissive.set(r.color);
-    scarfMat.color.set(r.accent);
-    scarfMat.emissive.set(r.color);
-    wheelGlowMat.color.set(r.color);
-    wheelGlowMat.emissive.set(r.color);
+    rider.setRoadColors(r.color);
     trailMat.color.set(r.color);
   }
+
+  // Smoothed pose parameters so state flips (air / boost / grind) blend instead of snapping
+  const pose = { crouch: 0.42, lean: 0.32, armOut: 0, tuck: 0 };
+  let lastPoseTime = null;
+  const approach = (cur, target, k) => cur + (target - cur) * k;
 
   function updatePose(state, timeSec) {
     const speed = state.vs || 0;
     const flags = state.flags || 0;
+    const dt = lastPoseTime === null ? 0.016 : Math.min(0.1, Math.max(0, timeSec - lastPoseTime));
+    lastPoseTime = timeSec;
+    const k = 1 - Math.exp(-dt * 10);
 
-    // Reset local pose smoothly
+    const airborne = (flags & STATE_AIR) !== 0;
+    const grinding = (flags & STATE_GRIND) !== 0;
+    const walling = (flags & (STATE_WALL_L | STATE_WALL_R)) !== 0;
+    const boosting = (flags & STATE_BOOST) !== 0;
+
+    // Whole-body orientation (unchanged gameplay readability)
     let leanZ = 0;
     let yawY = 0;
     let pitchX = 0;
@@ -272,16 +145,14 @@ export function createSkaterMesh(options = {}) {
       leanZ = -1.32; // feet on left wall, head inward (+X)
     } else if (flags & STATE_WALL_R) {
       leanZ = 1.32; // feet on right wall, head inward (-X)
-    } else if (flags & STATE_GRIND) {
+    } else if (grinding) {
       yawY = Math.PI * 0.42; // sideways stance on rail
       leanZ = Math.sin(timeSec * 14) * 0.08;
     } else {
-      // Lean into steering & boost tuck
       leanZ = Math.max(-0.32, Math.min(0.32, -(state.vx || 0) * 0.022));
-      pitchX = flags & STATE_BOOST ? -0.34 : -0.14;
+      pitchX = boosting ? -0.2 : -0.06;
     }
 
-    // Aerial / Grind trick spin animations
     if ((state.trickTimer || 0) > 0) {
       const p = 1 - Math.min(1, state.trickTimer / 0.45);
       if (state.trickType === TRICK_TYPE.CORKSCREW) {
@@ -291,31 +162,82 @@ export function createSkaterMesh(options = {}) {
         yawY += p * Math.PI * 2;
       }
     }
-
     if (flags & STATE_STAGGER) {
       leanZ += Math.sin(timeSec * 36) * 0.35;
     }
-
     visualPivot.rotation.set(pitchX, yawY, leanZ);
 
-    // Skating stride animation
+    // Targets for the articulated body
+    const tCrouch = airborne ? 0.85 : grinding ? 0.55 : boosting ? 0.62 : 0.42;
+    const tLean = airborne ? 0.45 : boosting ? 0.62 : grinding ? 0.2 : 0.34;
+    const tArmOut = airborne || walling ? 1.0 : grinding ? 1.2 : 0;
+    const tTuck = boosting && !airborne && !grinding ? 1 : 0;
+    pose.crouch = approach(pose.crouch, tCrouch, k);
+    pose.lean = approach(pose.lean, tLean, k);
+    pose.armOut = approach(pose.armOut, tArmOut, k);
+    pose.tuck = approach(pose.tuck, tTuck, k);
+
+    // Speed-skater stride: alternating push out-and-back
+    const onGround = !airborne && !grinding && !walling;
     const strideFreq = 4.5 + speed * 0.16;
-    const strideAmp = (flags & (STATE_AIR | STATE_GRIND | STATE_WALL_L | STATE_WALL_R)) ? 0.18 : Math.min(0.65, speed * 0.014);
+    const push = onGround ? Math.min(0.62, 0.12 + speed * 0.012) : 0.08;
     const wave = Math.sin(timeSec * strideFreq);
 
-    leftLegPivot.rotation.x = wave * strideAmp;
-    rightLegPivot.rotation.x = -wave * strideAmp;
-    leftArmPivot.rotation.x = -wave * strideAmp * 0.85;
-    rightArmPivot.rotation.x = wave * strideAmp * 0.85;
+    let dropSum = 0;
+    for (const leg of legs) {
+      const w = leg.side < 0 ? wave : -wave;
+      const thighX = pose.crouch + w * push * 0.55;
+      const shinX = -pose.crouch * 1.7 - Math.max(0, w) * push * 0.3;
+      leg.thigh.rotation.x = thighX;
+      leg.thigh.rotation.z = leg.side * (0.05 + Math.max(0, -w) * push * 0.38 + (airborne ? 0.08 : 0));
+      leg.shin.rotation.x = shinX;
+      // keep the skate flat to the riding surface
+      leg.ankle.rotation.x = -(thighX + shinX) - pitchX;
+      leg.ankle.rotation.z = -leg.thigh.rotation.z;
+      dropSum += FIG.thighLen * (1 - Math.cos(thighX)) + FIG.shinLen * (1 - Math.cos(thighX + shinX));
+    }
+    pelvis.position.y = FIG.hipY - dropSum / legs.length;
 
-    // Scarf & coat-tail flare
-    scarfGroup.rotation.x = 0.25 + Math.sin(timeSec * 18) * 0.18 + Math.min(0.4, speed * 0.006);
-    scarfGroup.rotation.y = Math.cos(timeSec * 13) * 0.16;
-    const tailFlare = 0.24 + Math.min(0.75, speed * 0.011);
-    leftTailPivot.rotation.x = tailFlare + Math.sin(timeSec * 15) * 0.12;
-    rightTailPivot.rotation.x = tailFlare + Math.cos(timeSec * 15) * 0.12;
-    leftTailPivot.rotation.z = -0.14;
-    rightTailPivot.rotation.z = 0.14;
+    spine.rotation.x = -pose.lean;
+    spine.rotation.y = wave * push * 0.14;
+    head.rotation.x = pose.lean * 0.75 - pitchX * 0.5;
+    head.rotation.y = -spine.rotation.y * 0.8;
+
+    for (const arm of arms) {
+      const w = arm.side < 0 ? wave : -wave;
+      const swing = -w * push * 1.25;
+      const out = pose.armOut;
+      // boost: rear arm tucked behind back (speed-skater style)
+      const tuckThis = arm.side > 0 ? pose.tuck : pose.tuck * 0.35;
+      arm.upper.rotation.x = swing * (1 - out * 0.7) * (1 - tuckThis) + out * 0.25 - tuckThis * 0.9;
+      arm.upper.rotation.z = arm.side * (0.14 + out * 1.15 + tuckThis * 0.1);
+      arm.fore.rotation.x = 0.35 + Math.max(0, arm.upper.rotation.x) * 0.7 + tuckThis * 0.5 - out * 0.15;
+      if (flags & STATE_STAGGER) {
+        arm.upper.rotation.z += arm.side * Math.abs(Math.sin(timeSec * 24)) * 0.9;
+      }
+    }
+
+    // Secondary motion: ponytail, coat panels, scarf
+    const flow = Math.min(1, speed / 55);
+    if (tail) {
+      tail.rotation.x = -(0.35 + flow * 0.9) + Math.sin(timeSec * 9) * 0.08 + pose.lean * 0.6;
+      tail.rotation.z = Math.sin(timeSec * 6.5) * 0.12;
+    }
+    for (let i = 0; i < coat.length; i++) {
+      const c = coat[i];
+      const flutter = Math.sin(timeSec * 15 + i * 1.7) * 0.08;
+      if (c.back) {
+        c.g.rotation.x = -(0.12 + flow * 0.85) + flutter;
+        c.g.rotation.z = c.side * (0.05 + flow * 0.08);
+      } else {
+        c.g.rotation.x = -(0.04 + flow * 0.32) + flutter * 0.5;
+        c.g.rotation.z = c.side * (0.08 + flow * 0.12);
+      }
+    }
+    if (scarf) {
+      scarf.rotation.x = 0.95 - flow * 0.85 + Math.sin(timeSec * 18) * 0.12;
+      scarf.rotation.y = Math.cos(timeSec * 13) * 0.16;
+    }
 
     // Regalia aura visibility
     const ultOn = (flags & (STATE_ULT | STATE_GLIDE)) !== 0;
@@ -363,11 +285,16 @@ export function createSkaterMesh(options = {}) {
     trailMesh.parent?.remove(trailMesh);
     trailGeo.dispose();
     trailMat.dispose();
+    rider.dispose();
+    goggleMat.dispose();
+    wingGeo.dispose();
+    auraRing.geometry.dispose();
   }
 
   return {
     root,
     visualPivot,
+    charId,
     trailMesh,
     setLoadout,
     updatePose,

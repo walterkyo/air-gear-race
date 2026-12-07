@@ -1,5 +1,7 @@
 import {
   BOT_ROSTER,
+  CHARACTERS,
+  sanitizeCharId,
   FIXED_DT,
   MAX_PLAYERS,
   MIN_RACERS,
@@ -78,6 +80,7 @@ export class RaceRoom {
           name: h.name,
           road: h.road,
           spec: h.spec,
+          char: h.char,
           ready: h.ready
         });
       }
@@ -113,6 +116,7 @@ export class RaceRoom {
     const road = ROADS[profile.road] ? profile.road : 'wind';
     const spec = SPECS[profile.spec] ? profile.spec : 'balanced';
     const name = String(profile.name || `PLAYER ${slot + 1}`).trim().slice(0, 18) || `PLAYER ${slot + 1}`;
+    const char = sanitizeCharId(profile.char, slot);
 
     const member = {
       clientId: client.id,
@@ -121,6 +125,7 @@ export class RaceRoom {
       name,
       road,
       spec,
+      char,
       ready: false,
       inputMask: 0,
       prevInputMask: 0,
@@ -186,6 +191,9 @@ export class RaceRoom {
     if (profile.spec && SPECS[profile.spec]) {
       member.spec = profile.spec;
     }
+    if (typeof profile.char === 'string' && CHARACTERS[profile.char]) {
+      member.char = profile.char;
+    }
     this.broadcastRoomState();
   }
 
@@ -237,6 +245,7 @@ export class RaceRoom {
     const totalSlots = this.fillBots ? Math.max(this.humans.size, this.targetRacers) : this.humans.size;
     // Collect human members sorted by slot, then fill remaining slots up to totalSlots
     const usedSlots = new Set();
+    const usedChars = new Set();
     for (let s = 0; s < MAX_PLAYERS; s++) {
       const cid = this.slotAssignments[s];
       if (cid && this.humans.has(cid)) {
@@ -251,15 +260,19 @@ export class RaceRoom {
           isBot: false
         });
         this.racers.push(racer);
-        rosterConfigs.push({ slot: s, name: h.name, road: h.road, spec: h.spec, isBot: false });
+        rosterConfigs.push({ slot: s, name: h.name, road: h.road, spec: h.spec, char: h.char, isBot: false });
         usedSlots.add(s);
+        usedChars.add(h.char);
       }
     }
 
     if (this.fillBots) {
       for (let s = 0; s < MAX_PLAYERS && this.racers.length < totalSlots; s++) {
         if (usedSlots.has(s)) continue;
-        const botPreset = BOT_ROSTER[botCounter % BOT_ROSTER.length];
+        // Prefer riders nobody has picked so every racer on the grid looks distinct
+        let botPreset = BOT_ROSTER.find((b) => !usedChars.has(b.char));
+        if (!botPreset) botPreset = BOT_ROSTER[botCounter % BOT_ROSTER.length];
+        usedChars.add(botPreset.char);
         botCounter++;
         const racer = createRacerState(s, {
           name: botPreset.name,
@@ -268,7 +281,7 @@ export class RaceRoom {
           isBot: true
         });
         this.racers.push(racer);
-        rosterConfigs.push({ slot: s, name: botPreset.name, road: botPreset.road, spec: botPreset.spec, isBot: true });
+        rosterConfigs.push({ slot: s, name: botPreset.name, road: botPreset.road, spec: botPreset.spec, char: botPreset.char, isBot: true });
         usedSlots.add(s);
       }
     }

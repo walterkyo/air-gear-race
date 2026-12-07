@@ -1,4 +1,6 @@
 import {
+  CHARACTERS,
+  CHARACTER_IDS,
   PHASE,
   ROADS,
   ROAD_IDS,
@@ -35,6 +37,8 @@ export function createHudController(handlers) {
     btnMuteRace: document.getElementById('btn-mute-race'),
 
     inputName: document.getElementById('input-name'),
+    charSelector: document.getElementById('char-selector'),
+    charTagline: document.getElementById('char-tagline'),
     roadSelector: document.getElementById('road-selector'),
     specSelector: document.getElementById('spec-selector'),
     showcaseRoadName: document.getElementById('showcase-road-name'),
@@ -93,6 +97,7 @@ export function createHudController(handlers) {
     btnBackLobby: document.getElementById('btn-back-lobby')
   };
 
+  let selectedChar = 'jin';
   let selectedRoad = 'wind';
   let selectedSpec = 'balanced';
   let pipMap = new Map();
@@ -106,6 +111,28 @@ export function createHudController(handlers) {
   }
 
   function renderLoadoutSelectors() {
+    if (el.charSelector) {
+      el.charSelector.innerHTML = '';
+      for (const id of CHARACTER_IDS) {
+        const c = CHARACTERS[id];
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `char-card${id === selectedChar ? ' active' : ''}`;
+        btn.style.setProperty('--char-color', c.color);
+        btn.innerHTML = `<span class="char-name">${c.name}</span><span class="char-en">${c.enName}</span>`;
+        btn.addEventListener('click', () => {
+          selectedChar = id;
+          // Each rider comes with a signature Road + A-T tune (still changeable below)
+          selectedRoad = c.road;
+          selectedSpec = c.spec;
+          renderLoadoutSelectors();
+          handlers.onLoadoutChange?.(getProfile());
+        });
+        el.charSelector.appendChild(btn);
+      }
+      if (el.charTagline) el.charTagline.textContent = CHARACTERS[selectedChar].tagline;
+    }
+
     el.roadSelector.innerHTML = '';
     for (const id of ROAD_IDS) {
       const r = ROADS[id];
@@ -158,7 +185,8 @@ export function createHudController(handlers) {
     return {
       name: el.inputName.value.trim() || 'RIDER',
       road: selectedRoad,
-      spec: selectedSpec
+      spec: selectedSpec,
+      char: selectedChar
     };
   }
 

@@ -1,6 +1,7 @@
 import './styles.css';
 import * as THREE from 'three';
 import {
+  sanitizeCharId,
   EVENT,
   FIXED_DT,
   INPUT_BACK,
@@ -84,10 +85,23 @@ window.addEventListener('resize', handleResize);
 handleResize();
 
 // 2. Lobby 3D Turntable Skater
-const lobbySkater = createSkaterMesh({ name: 'PLAYER', road: 'wind', showNameplate: false });
+let lobbySkater = createSkaterMesh({ name: 'PLAYER', road: 'wind', char: 'jin', showNameplate: false });
 const lobbyStartPos = track.trackToWorld(14, 0, 0);
 lobbySkater.root.position.set(lobbyStartPos.x, lobbyStartPos.y + 0.05, lobbyStartPos.z);
 scene.add(lobbySkater.root);
+
+function setLobbyRider(charId, roadId) {
+  if (lobbySkater.charId !== charId) {
+    const visible = lobbySkater.root.visible;
+    scene.remove(lobbySkater.root);
+    lobbySkater.dispose();
+    lobbySkater = createSkaterMesh({ name: 'PLAYER', road: roadId, char: charId, showNameplate: false });
+    lobbySkater.root.position.set(lobbyStartPos.x, lobbyStartPos.y + 0.05, lobbyStartPos.z);
+    lobbySkater.root.visible = visible;
+    scene.add(lobbySkater.root);
+  }
+  lobbySkater.setLoadout(roadId);
+}
 
 // 3. Game & Multiplayer State
 let appMode = 'lobby'; // 'lobby' | 'race' | 'results'
@@ -411,7 +425,7 @@ const network = createNetworkClient({
 const hud = createHudController({
   onLoadoutChange: (profile) => {
     audio.unlock();
-    lobbySkater.setLoadout(profile.road);
+    setLobbyRider(profile.char, profile.road);
     if (currentRoom) {
       network.sendJson({ type: 'update_profile', ...profile });
     }
@@ -506,6 +520,7 @@ function startLocalRaceView(roster, countdownMs) {
     const sk = createSkaterMesh({
       name: entry.name,
       road: entry.road,
+      char: sanitizeCharId(entry.char, entry.slot),
       showNameplate: entry.slot !== mySlot
     });
     scene.add(sk.root);
@@ -740,8 +755,8 @@ function animate() {
     camera.up.set(0, 1, 0);
     camera.fov += (52 - camera.fov) * 0.1;
     camera.updateProjectionMatrix();
-    camera.position.set(p.x - 0.4, p.y + 1.65, p.z + 4.4);
-    camera.lookAt(p.x - 0.5, p.y + 1.15, p.z);
+    camera.position.set(p.x - 0.4, p.y + 1.5, p.z + 4.6);
+    camera.lookAt(p.x - 0.5, p.y + 1.2, p.z);
     vfx.update(dt, 0, false);
     renderer.render(scene, camera);
     return;
