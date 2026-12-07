@@ -1,8 +1,8 @@
 # Fly.io configuration for Air Gear 8P authoritative WebSocket server
 # Run `fly launch --copy-config --no-deploy` to customize app name if `air-gear-race-ws` is taken.
-# Region options for low latency in East/SE Asia: hkg (Hong Kong), nrt (Tokyo), sin (Singapore).
+# Region options for low latency in East/SE Asia: sin (Singapore), nrt (Tokyo).
 app = 'air-gear-race-ws'
-primary_region = 'hkg'
+primary_region = 'sin'
 
 [build]
   dockerfile = 'Dockerfile'

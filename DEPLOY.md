@@ -6,7 +6,7 @@
 
 ---
 
-## 第一步：部署後端到 Fly.io（建議香港 `hkg` 機房）
+## 第一步：部署後端到 Fly.io（預設新加坡 `sin` 機房）
 
 1. 安裝並登入 Fly CLI：
    ```bash
@@ -27,9 +27,9 @@
    ```bash
    curl https://<你的-fly-app名稱>.fly.dev/api/health
    ```
-   預期會看到 `{"ok":true,"region":"hkg","rooms":0,"clients":0}`。
+   預期會看到 `{"ok":true,"region":"sin","rooms":0,"clients":0}`。
 
-> 💡 台灣／日本玩家可將 `fly.toml` 的 `primary_region` 改成 `'nrt'`（東京），東南亞可改 `'sin'`（新加坡）。
+> 💡 台灣／日本玩家可將 `fly.toml` 的 `primary_region` 改成 `'nrt'`（東京），東南亞與港澳玩家可使用 `'sin'`（新加坡）。
 
 ---
 
