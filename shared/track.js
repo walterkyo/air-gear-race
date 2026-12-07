@@ -71,52 +71,55 @@ function evalCatmullRom(pts, t) {
   };
 }
 
-// Hand-tuned 3D control points spanning 4 Air Gear Zones without self-intersection
-// Progression moves generally toward -Z while sweeping gracefully in X and dramatic Y altitude
+// Hand-tuned 3D control points spanning X, Y, and Z like iconic Air Gear manga battlegrounds:
+// Zone 0: 東雲東中屋頂區 (+Z/-Z -> sharp +X rooftop slalom -> dive entry)
+// Zone 1: 舊都心立體停車場・地下暴風水道 (Full 360-degree descending helix reversing T.z -> +Z -> -Z)
+// Zone 2: 巨型管線與鋼鐵吊臂 (Sweeping cross-city diagonal X-Z climb over cables & pipes)
+// Zone 3: 特洛伊木馬高塔 (Steep 3D spiral ascent wrapping around the central Trojan Tower monolith)
 const RAW_CONTROL_POINTS = [
-  // Zone 1: 東雲東中屋頂區 (Rooftop Start Plaza -> S-Curves -> Gap Drops)
-  vec3(0, 48, 0),
-  vec3(0, 48, -90),
-  vec3(18, 47, -185),
-  vec3(48, 46, -280),
-  vec3(62, 44, -375),
-  vec3(36, 45, -470),
-  vec3(-15, 44, -565),
-  vec3(-52, 42, -660),
+  // Zone 0: 東雲東中屋頂區 (0..700m)
+  vec3(0, 84, 0),
+  vec3(0, 86, -85),
+  vec3(38, 102, -165),
+  vec3(120, 114, -210),
+  vec3(220, 100, -210),
+  vec3(305, 86, -180),
+  vec3(340, 76, -265),
+  vec3(295, 74, -370),
+  vec3(230, 72, -495),
 
-  // Zone 2: 舊都心立體停車場 (Sweeping Downhill Banked Corkscrew Descent)
-  vec3(-86, 38, -755),
-  vec3(-128, 32, -845),
-  vec3(-168, 25, -935),
-  vec3(-185, 19, -1035),
-  vec3(-165, 15, -1140),
-  vec3(-115, 13, -1235),
-  vec3(-45, 12, -1320),
-  vec3(32, 14, -1395),
+  // Zone 1: 舊都心立體停車場 360° 螺旋下潛 + 暴風水道 (700..1450m)
+  vec3(205, 68, -620),
+  vec3(171, 59, -701),
+  vec3(90, 49, -735),
+  vec3(9, 39, -701),
+  vec3(-25, 30, -620),
+  vec3(9, 22, -539),
+  vec3(90, 16, -505),
+  vec3(171, 14, -539),
+  vec3(255, 16, -635),
 
-  // Zone 3: 巨型管線與鋼鐵吊臂 (High-Speed Climb Across Skyline Pipes & Cranes)
-  vec3(102, 20, -1475),
-  vec3(156, 28, -1560),
-  vec3(182, 37, -1655),
-  vec3(162, 45, -1755),
-  vec3(106, 51, -1850),
-  vec3(40, 56, -1940),
-  vec3(-18, 59, -2035),
-  vec3(-46, 62, -2130),
+  // Zone 2: 巨型管線與鋼鐵吊臂高空橫跨 (1450..2150m)
+  vec3(285, 24, -755),
+  vec3(250, 42, -880),
+  vec3(135, 64, -975),
+  vec3(-25, 86, -1045),
+  vec3(-180, 104, -1120),
+  vec3(-275, 118, -1230),
 
-  // Zone 4: 特洛伊木馬高塔 // FIRE~~~! (Tower Canyon & Steep Summit Sprint)
-  vec3(-44, 67, -2225),
-  vec3(-12, 74, -2315),
-  vec3(28, 82, -2400),
-  vec3(48, 91, -2490),
-  vec3(32, 100, -2580),
-  vec3(8, 109, -2670),
-  vec3(0, 117, -2760),
-  vec3(0, 122, -2840)
+  // Zone 3: 特洛伊木馬高塔 3D 螺旋登頂 // FIRE~~~! (2150..2800m)
+  vec3(-275, 134, -1390),
+  vec3(-238, 152, -1478),
+  vec3(-150, 170, -1515),
+  vec3(-62, 188, -1478),
+  vec3(-25, 206, -1390),
+  vec3(-62, 224, -1302),
+  vec3(-150, 238, -1265),
+  vec3(-235, 248, -1290)
 ];
 
 function computeBankAngle(s, framesPos, idx) {
-  // Smooth banking proportional to horizontal curvature + explicit dramatic parking spiral banks
+  // Centrifugal banking proportional to horizontal curvature (up to ±0.50 rad on 360° spiral turns)
   const i0 = Math.max(0, idx - 6);
   const i1 = Math.min(framesPos.length - 1, idx + 6);
   const p0 = framesPos[i0];
@@ -124,20 +127,19 @@ function computeBankAngle(s, framesPos, idx) {
   const p1 = framesPos[i1];
   const v1 = norm3(sub3(pm, p0));
   const v2 = norm3(sub3(p1, pm));
-  const turnCrossY = v1.z * v2.x - v1.x * v2.z; // positive when curving right, negative left
-  let bank = Math.max(-0.34, Math.min(0.34, turnCrossY * 2.2));
+  const turnCrossY = v1.z * v2.x - v1.x * v2.z;
+  let bank = Math.max(-0.50, Math.min(0.50, turnCrossY * 2.6));
   // Flatten start grid and finish summit arch cleanly
   bank *= smoothstep(10, 80, s) * (1 - smoothstep(TRACK_LENGTH - 120, TRACK_LENGTH - 20, s));
   return bank;
 }
 
 function computeHalfWidth(s) {
-  // Wide start plaza & parking bowl, sleeker pipe/crane skyways, strong Trojan Tower runway
   if (s < 160) return lerp(11.5, 9.6, smoothstep(40, 160, s));
   if (s < 700) return 9.6;
-  if (s < 1450) return lerp(9.6, 11.0, Math.sin(((s - 700) / 750) * Math.PI));
-  if (s < 2150) return lerp(9.6, 8.2, Math.sin(((s - 1450) / 700) * Math.PI));
-  return lerp(8.6, 10.2, smoothstep(2150, 2800, s));
+  if (s < 1450) return lerp(9.6, 11.2, Math.sin(((s - 700) / 750) * Math.PI));
+  if (s < 2150) return lerp(9.6, 8.4, Math.sin(((s - 1450) / 700) * Math.PI));
+  return lerp(8.8, 10.4, smoothstep(2150, 2800, s));
 }
 
 function getZoneIndex(s) {
@@ -225,58 +227,63 @@ export function createTrack() {
   ];
 
   const ramps = [
-    { id: 0, sStart: 120, sEnd: 136, xMin: -4.5, xMax: 4.5, height: 2.2, launchVy: 15.5, launchVs: 4.5 },
-    { id: 1, sStart: 240, sEnd: 257, xMin: -7.5, xMax: 7.5, height: 3.1, launchVy: 18.5, launchVs: 6.5 },
-    { id: 2, sStart: 420, sEnd: 436, xMin: -3.5, xMax: 4.0, height: 2.6, launchVy: 17.0, launchVs: 5.0 },
-    { id: 3, sStart: 542, sEnd: 561, xMin: -7.5, xMax: 7.5, height: 3.2, launchVy: 19.2, launchVs: 7.0 },
-    { id: 4, sStart: 780, sEnd: 796, xMin: -5.0, xMax: 5.0, height: 2.5, launchVy: 16.5, launchVs: 5.5 },
-    { id: 5, sStart: 965, sEnd: 982, xMin: -2.0, xMax: 6.5, height: 2.9, launchVy: 17.8, launchVs: 6.0 },
-    { id: 6, sStart: 1180, sEnd: 1196, xMin: -6.5, xMax: 2.5, height: 2.8, launchVy: 17.5, launchVs: 6.0 },
-    { id: 7, sStart: 1385, sEnd: 1403, xMin: -5.5, xMax: 5.5, height: 3.2, launchVy: 19.5, launchVs: 7.0 },
-    { id: 8, sStart: 1600, sEnd: 1619, xMin: -7.0, xMax: 7.0, height: 3.4, launchVy: 20.0, launchVs: 7.5 },
-    { id: 9, sStart: 1785, sEnd: 1802, xMin: -4.0, xMax: 4.0, height: 2.9, launchVy: 18.2, launchVs: 6.5 },
-    { id: 10, sStart: 1960, sEnd: 1978, xMin: -5.5, xMax: 5.5, height: 3.1, launchVy: 18.8, launchVs: 6.8 },
-    { id: 11, sStart: 2155, sEnd: 2173, xMin: -6.5, xMax: 6.5, height: 3.3, launchVy: 19.5, launchVs: 7.5 },
-    { id: 12, sStart: 2330, sEnd: 2349, xMin: -7.5, xMax: 7.5, height: 3.4, launchVy: 20.5, launchVs: 7.5 },
-    { id: 13, sStart: 2540, sEnd: 2558, xMin: -5.5, xMax: 5.5, height: 3.2, launchVy: 19.8, launchVs: 7.0 },
-    { id: 14, sStart: 2665, sEnd: 2682, xMin: -4.5, xMax: 4.5, height: 2.8, launchVy: 18.0, launchVs: 6.5 }
+    { id: 0, sStart: 120, sEnd: 136, xMin: -4.5, xMax: 4.5, height: 2.4, launchVy: 16.0, launchVs: 4.5 },
+    { id: 1, sStart: 240, sEnd: 257, xMin: -7.5, xMax: 7.5, height: 3.3, launchVy: 19.0, launchVs: 6.5 },
+    { id: 2, sStart: 420, sEnd: 436, xMin: -3.5, xMax: 4.0, height: 2.8, launchVy: 17.5, launchVs: 5.0 },
+    { id: 3, sStart: 542, sEnd: 561, xMin: -7.5, xMax: 7.5, height: 3.4, launchVy: 19.5, launchVs: 7.0 },
+    { id: 4, sStart: 780, sEnd: 796, xMin: -5.0, xMax: 5.0, height: 2.6, launchVy: 16.8, launchVs: 5.5 },
+    { id: 5, sStart: 965, sEnd: 982, xMin: -2.0, xMax: 6.5, height: 3.0, launchVy: 18.0, launchVs: 6.0 },
+    { id: 6, sStart: 1180, sEnd: 1196, xMin: -6.5, xMax: 2.5, height: 2.9, launchVy: 17.8, launchVs: 6.0 },
+    { id: 7, sStart: 1385, sEnd: 1403, xMin: -5.5, xMax: 5.5, height: 3.4, launchVy: 20.0, launchVs: 7.2 },
+    { id: 8, sStart: 1500, sEnd: 1517, xMin: -4.5, xMax: 4.5, height: 2.8, launchVy: 18.5, launchVs: 6.0 },
+    { id: 9, sStart: 1600, sEnd: 1619, xMin: -7.0, xMax: 7.0, height: 3.6, launchVy: 20.5, launchVs: 7.5 },
+    { id: 10, sStart: 1785, sEnd: 1802, xMin: -4.0, xMax: 4.0, height: 3.1, launchVy: 18.6, launchVs: 6.5 },
+    { id: 11, sStart: 1960, sEnd: 1978, xMin: -5.5, xMax: 5.5, height: 3.2, launchVy: 19.2, launchVs: 6.8 },
+    { id: 12, sStart: 2155, sEnd: 2173, xMin: -6.5, xMax: 6.5, height: 3.5, launchVy: 20.0, launchVs: 7.5 },
+    { id: 13, sStart: 2330, sEnd: 2349, xMin: -7.5, xMax: 7.5, height: 3.6, launchVy: 21.0, launchVs: 7.5 },
+    { id: 14, sStart: 2540, sEnd: 2558, xMin: -5.5, xMax: 5.5, height: 3.3, launchVy: 20.2, launchVs: 7.0 },
+    { id: 15, sStart: 2665, sEnd: 2682, xMin: -4.5, xMax: 4.5, height: 3.0, launchVy: 18.5, launchVs: 6.5 }
   ];
 
   const walls = [
-    { id: 0, sStart: 160, sEnd: 235, side: 1, maxHeight: 11, style: 'billboard' },
-    { id: 1, sStart: 325, sEnd: 410, side: -1, maxHeight: 12, style: 'billboard' },
-    { id: 2, sStart: 480, sEnd: 540, side: 1, maxHeight: 11, style: 'glass_facade' },
-    { id: 3, sStart: 720, sEnd: 850, side: -1, maxHeight: 13, style: 'parking' },
-    { id: 4, sStart: 870, sEnd: 1020, side: 1, maxHeight: 14, style: 'parking' },
-    { id: 5, sStart: 1050, sEnd: 1175, side: -1, maxHeight: 13, style: 'parking' },
-    { id: 6, sStart: 1220, sEnd: 1365, side: 1, maxHeight: 12, style: 'glass_facade' },
-    { id: 7, sStart: 1480, sEnd: 1590, side: -1, maxHeight: 13, style: 'tower' },
-    { id: 8, sStart: 1685, sEnd: 1780, side: 1, maxHeight: 13, style: 'tower' },
-    { id: 9, sStart: 1840, sEnd: 1955, side: -1, maxHeight: 14, style: 'glass_facade' },
-    { id: 10, sStart: 2010, sEnd: 2130, side: 1, maxHeight: 13, style: 'tower' },
-    { id: 11, sStart: 2210, sEnd: 2320, side: -1, maxHeight: 15, style: 'tower' },
-    { id: 12, sStart: 2415, sEnd: 2530, side: 1, maxHeight: 15, style: 'glass_facade' },
-    { id: 13, sStart: 2575, sEnd: 2660, side: -1, maxHeight: 14, style: 'tower' }
+    { id: 0, sStart: 160, sEnd: 235, side: 1, maxHeight: 12, style: 'billboard' },
+    { id: 1, sStart: 325, sEnd: 410, side: -1, maxHeight: 13, style: 'billboard' },
+    { id: 2, sStart: 480, sEnd: 540, side: 1, maxHeight: 12, style: 'glass_facade' },
+    { id: 3, sStart: 620, sEnd: 695, side: -1, maxHeight: 12, style: 'billboard' },
+    { id: 4, sStart: 720, sEnd: 850, side: -1, maxHeight: 14, style: 'parking' },
+    { id: 5, sStart: 870, sEnd: 1020, side: 1, maxHeight: 15, style: 'parking' },
+    { id: 6, sStart: 1050, sEnd: 1175, side: -1, maxHeight: 14, style: 'parking' },
+    { id: 7, sStart: 1220, sEnd: 1365, side: 1, maxHeight: 13, style: 'glass_facade' },
+    { id: 8, sStart: 1480, sEnd: 1590, side: -1, maxHeight: 14, style: 'tower' },
+    { id: 9, sStart: 1685, sEnd: 1780, side: 1, maxHeight: 14, style: 'tower' },
+    { id: 10, sStart: 1840, sEnd: 1955, side: -1, maxHeight: 15, style: 'glass_facade' },
+    { id: 11, sStart: 2010, sEnd: 2130, side: 1, maxHeight: 14, style: 'tower' },
+    { id: 12, sStart: 2210, sEnd: 2320, side: -1, maxHeight: 16, style: 'tower' },
+    { id: 13, sStart: 2415, sEnd: 2530, side: 1, maxHeight: 16, style: 'glass_facade' },
+    { id: 14, sStart: 2575, sEnd: 2660, side: -1, maxHeight: 15, style: 'tower' },
+    { id: 15, sStart: 2690, sEnd: 2770, side: 1, maxHeight: 15, style: 'billboard' }
   ];
 
   const rails = [
     { id: 0, sStart: 135, sEnd: 215, xStart: 0.0, xEnd: 3.5, yStart: 2.8, yEnd: 3.0, kind: 'rail' },
-    { id: 1, sStart: 262, sEnd: 330, xStart: -5.0, xEnd: -4.2, yStart: 3.8, yEnd: 2.8, kind: 'rail' },
-    { id: 2, sStart: 438, sEnd: 515, xStart: 2.2, xEnd: -2.2, yStart: 3.6, yEnd: 3.2, kind: 'rail' },
-    { id: 3, sStart: 605, sEnd: 685, xStart: -5.5, xEnd: -5.5, yStart: 2.2, yEnd: 2.4, kind: 'pipe' },
-    { id: 4, sStart: 798, sEnd: 885, xStart: 4.0, xEnd: 5.5, yStart: 3.5, yEnd: 3.2, kind: 'rail' },
-    { id: 5, sStart: 984, sEnd: 1085, xStart: 3.5, xEnd: -2.0, yStart: 4.2, yEnd: 3.5, kind: 'pipe' },
-    { id: 6, sStart: 1198, sEnd: 1295, xStart: -4.2, xEnd: 1.5, yStart: 3.8, yEnd: 3.0, kind: 'rail' },
-    { id: 7, sStart: 1405, sEnd: 1515, xStart: 0.0, xEnd: -4.5, yStart: 4.4, yEnd: 4.8, kind: 'pipe' },
-    { id: 8, sStart: 1525, sEnd: 1615, xStart: 5.2, xEnd: 4.0, yStart: 3.6, yEnd: 4.0, kind: 'crane' },
-    { id: 9, sStart: 1622, sEnd: 1715, xStart: -3.2, xEnd: 0.5, yStart: 4.5, yEnd: 4.5, kind: 'pipe' },
-    { id: 10, sStart: 1804, sEnd: 1905, xStart: 0.0, xEnd: 4.8, yStart: 4.6, yEnd: 4.2, kind: 'crane' },
-    { id: 11, sStart: 1980, sEnd: 2075, xStart: -4.5, xEnd: -1.5, yStart: 4.2, yEnd: 3.8, kind: 'pipe' },
-    { id: 12, sStart: 2175, sEnd: 2275, xStart: 2.5, xEnd: -2.5, yStart: 4.6, yEnd: 4.2, kind: 'crane' },
-    { id: 13, sStart: 2352, sEnd: 2445, xStart: -4.8, xEnd: 2.8, yStart: 4.8, yEnd: 4.2, kind: 'rail' },
-    { id: 14, sStart: 2465, sEnd: 2555, xStart: 5.2, xEnd: 5.2, yStart: 3.0, yEnd: 3.4, kind: 'pipe' },
-    { id: 15, sStart: 2560, sEnd: 2655, xStart: 0.0, xEnd: 0.0, yStart: 4.2, yEnd: 3.6, kind: 'crane' },
-    { id: 16, sStart: 2684, sEnd: 2755, xStart: -3.8, xEnd: 3.8, yStart: 4.0, yEnd: 3.2, kind: 'rail' }
+    { id: 1, sStart: 262, sEnd: 330, xStart: -5.0, xEnd: -4.2, yStart: 4.2, yEnd: 3.0, kind: 'rail' },
+    { id: 2, sStart: 438, sEnd: 515, xStart: 2.2, xEnd: -2.2, yStart: 4.0, yEnd: 3.4, kind: 'rail' },
+    { id: 3, sStart: 605, sEnd: 685, xStart: -5.5, xEnd: -5.5, yStart: 2.6, yEnd: 3.2, kind: 'pipe' },
+    { id: 4, sStart: 798, sEnd: 885, xStart: 4.0, xEnd: 5.5, yStart: 3.8, yEnd: 3.4, kind: 'rail' },
+    { id: 5, sStart: 984, sEnd: 1085, xStart: 3.5, xEnd: -2.0, yStart: 4.6, yEnd: 3.8, kind: 'pipe' },
+    { id: 6, sStart: 1198, sEnd: 1295, xStart: -4.2, xEnd: 1.5, yStart: 4.2, yEnd: 3.2, kind: 'rail' },
+    { id: 7, sStart: 1310, sEnd: 1395, xStart: 4.2, xEnd: 0.0, yStart: 3.4, yEnd: 4.5, kind: 'pipe' },
+    { id: 8, sStart: 1405, sEnd: 1515, xStart: 0.0, xEnd: -4.5, yStart: 5.2, yEnd: 5.8, kind: 'pipe' },
+    { id: 9, sStart: 1525, sEnd: 1615, xStart: 5.2, xEnd: 4.0, yStart: 4.2, yEnd: 5.0, kind: 'crane' },
+    { id: 10, sStart: 1622, sEnd: 1715, xStart: -3.2, xEnd: 0.5, yStart: 5.6, yEnd: 5.0, kind: 'pipe' },
+    { id: 11, sStart: 1804, sEnd: 1905, xStart: 0.0, xEnd: 4.8, yStart: 5.8, yEnd: 4.8, kind: 'crane' },
+    { id: 12, sStart: 1980, sEnd: 2075, xStart: -4.5, xEnd: -1.5, yStart: 4.8, yEnd: 4.2, kind: 'pipe' },
+    { id: 13, sStart: 2090, sEnd: 2170, xStart: 2.0, xEnd: 3.5, yStart: 4.0, yEnd: 5.2, kind: 'crane' },
+    { id: 14, sStart: 2175, sEnd: 2275, xStart: 2.5, xEnd: -2.5, yStart: 5.6, yEnd: 4.6, kind: 'crane' },
+    { id: 15, sStart: 2352, sEnd: 2445, xStart: -4.8, xEnd: 2.8, yStart: 6.0, yEnd: 4.6, kind: 'rail' },
+    { id: 16, sStart: 2465, sEnd: 2555, xStart: 5.2, xEnd: 5.2, yStart: 3.5, yEnd: 4.2, kind: 'pipe' },
+    { id: 17, sStart: 2560, sEnd: 2655, xStart: 0.0, xEnd: 0.0, yStart: 5.2, yEnd: 4.0, kind: 'crane' },
+    { id: 18, sStart: 2684, sEnd: 2765, xStart: -3.8, xEnd: 3.8, yStart: 4.8, yEnd: 3.5, kind: 'rail' }
   ];
 
   // 8 destructible glass curtain walls (id 0..7 fits into u32 bitmask)
@@ -295,9 +302,10 @@ export function createTrack() {
     { id: 0, sStart: 360, sEnd: 415, x: 5.5, y: 4.2, radius: 3.6, boostVs: 22, liftVy: 6.0 },
     { id: 1, sStart: 890, sEnd: 945, x: -5.5, y: 4.0, radius: 3.6, boostVs: 24, liftVy: 5.5 },
     { id: 2, sStart: 1270, sEnd: 1330, x: 5.0, y: 4.4, radius: 3.8, boostVs: 25, liftVy: 6.2 },
-    { id: 3, sStart: 1690, sEnd: 1755, x: -4.5, y: 5.2, radius: 3.8, boostVs: 26, liftVy: 6.8 },
-    { id: 4, sStart: 2040, sEnd: 2105, x: 4.2, y: 5.0, radius: 3.8, boostVs: 26, liftVy: 6.5 },
-    { id: 5, sStart: 2480, sEnd: 2540, x: -4.8, y: 5.2, radius: 4.0, boostVs: 28, liftVy: 7.0 }
+    { id: 3, sStart: 1690, sEnd: 1755, x: -4.5, y: 5.6, radius: 3.8, boostVs: 26, liftVy: 6.8 },
+    { id: 4, sStart: 2040, sEnd: 2105, x: 4.2, y: 5.2, radius: 3.8, boostVs: 26, liftVy: 6.5 },
+    { id: 5, sStart: 2260, sEnd: 2320, x: 0.0, y: 5.4, radius: 3.8, boostVs: 27, liftVy: 6.8 },
+    { id: 6, sStart: 2480, sEnd: 2540, x: -4.8, y: 5.5, radius: 4.0, boostVs: 28, liftVy: 7.0 }
   ];
 
   function sampleTrack(s, out) {
@@ -419,6 +427,13 @@ export function createTrack() {
     rails,
     glassWalls,
     windTunnels,
+    landmarks: {
+      trojanTower: {
+        x: -150 * worldScale,
+        z: -1390 * worldScale,
+        topY: 270 * worldScale
+      }
+    },
     sampleTrack,
     trackToWorld,
     getFloorY,

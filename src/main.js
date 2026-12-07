@@ -873,7 +873,7 @@ function animate() {
     camera.rotateZ(currentCamRoll);
 
     audio.updateMusicIntensity(speedNorm, (localRacer.flags & STATE_FIRE) !== 0);
-    vfx.update(dt, speedNorm, isBoosting);
+    vfx.update(dt, speedNorm, isBoosting, localRacer);
 
     if (appMode === 'race') {
       hud.updateRaceHud(localRacer, allDisplayStates.length ? allDisplayStates : latestSnapRacers, raceTimeMs, track);

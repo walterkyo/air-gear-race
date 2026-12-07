@@ -53,15 +53,26 @@ function stepN(racer, ticks, maskFn, track, world) {
   }
 }
 
-test('Track spline integrity: 1401 frames, right-handed basis det=+1, bounded slopes, valid features', () => {
+test('Track spline integrity: 1401 frames, right-handed basis det=+1, 3D X/Y/Z span, valid features', () => {
   const track = createTrack();
   assert.equal(track.frames.length, 1401);
+
+  let minX = Infinity, maxX = -Infinity;
+  let minY = Infinity, maxY = -Infinity;
+  let minTz = Infinity, maxTz = -Infinity;
 
   for (let i = 0; i < track.frames.length; i++) {
     const f = track.frames[i];
     for (const v of [f.pos, f.T, f.R, f.U]) {
       assert.ok(Number.isFinite(v.x) && Number.isFinite(v.y) && Number.isFinite(v.z), `Non-finite at frame ${i}`);
     }
+    minX = Math.min(minX, f.pos.x);
+    maxX = Math.max(maxX, f.pos.x);
+    minY = Math.min(minY, f.pos.y);
+    maxY = Math.max(maxY, f.pos.y);
+    minTz = Math.min(minTz, f.T.z);
+    maxTz = Math.max(maxTz, f.T.z);
+
     const crossRU = {
       x: f.R.y * f.U.z - f.R.z * f.U.y,
       y: f.R.z * f.U.x - f.R.x * f.U.z,
@@ -69,8 +80,12 @@ test('Track spline integrity: 1401 frames, right-handed basis det=+1, bounded sl
     };
     const dotNegT = crossRU.x * -f.T.x + crossRU.y * -f.T.y + crossRU.z * -f.T.z;
     assert.ok(dotNegT > 0.999, `Right-handed basis failed at frame ${i}: dot=${dotNegT}`);
-    assert.ok(Math.abs(f.T.y) <= 0.45, `Slope too steep at frame ${i}: T.y=${f.T.y}`);
+    assert.ok(Math.abs(f.T.y) <= 0.68, `Slope too steep at frame ${i}: T.y=${f.T.y}`);
   }
+
+  assert.ok(maxX - minX > 350, `Expected wide 3D X span > 350m, got ${maxX - minX}`);
+  assert.ok(maxY - minY > 140, `Expected dramatic 3D Y elevation span > 140m, got ${maxY - minY}`);
+  assert.ok(minTz < -0.5 && maxTz > 0.5, `Expected 360-degree helix T.z reversal, got [${minTz}, ${maxTz}]`);
 
   for (const w of track.walls) assert.ok(w.sStart >= 0 && w.sEnd <= TRACK_LENGTH);
   for (const r of track.rails) assert.ok(r.sStart >= 0 && r.sEnd <= TRACK_LENGTH);

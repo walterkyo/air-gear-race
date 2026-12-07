@@ -327,6 +327,9 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
     }
   }
 
+  // 3D verticality slope assist: diving down helix accelerates naturally
+  racer.vs += -frame.T.y * 16 * dt;
+
   // Soft speed cap above topSpeed so bursts bleed gradually instead of snapping
   if (racer.vs > topSpeed) {
     racer.vs = Math.max(topSpeed, racer.vs - 14 * dt);
