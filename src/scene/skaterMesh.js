@@ -19,6 +19,146 @@ import { buildRider, FIG } from './characters.js';
 let charTemplate = null;
 let charLoadPromise = null;
 
+function smoothstep(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
+  return t * t * (3 - 2 * t);
+}
+
+const BONE_DEFS = [
+  { name: 'root', parent: -1, pos: [0, 0, 0] },
+  { name: 'ankle', parent: 0, pos: [-0.08, 0.22, -0.32] },
+  { name: 'knee', parent: 1, pos: [0, 0.68, 0.04] },
+  { name: 'pelvis', parent: 2, pos: [0, 0.36, 0.01] },
+  { name: 'spine', parent: 3, pos: [0, 0.16, 0.01] },
+  { name: 'chest', parent: 4, pos: [0, 0.22, 0.01] },
+  { name: 'head', parent: 5, pos: [-0.02, 0.2, -0.02] },
+  { name: 'armL', parent: 5, pos: [-0.16, 0.08, 0] },
+  { name: 'armR', parent: 5, pos: [0.16, 0.08, 0] },
+  { name: 'cape', parent: 5, pos: [0, 0.04, 0.2] }
+];
+
+function rigGeometryWithSkeleton(geometry) {
+  const pos = geometry.getAttribute('position');
+  const count = pos.count;
+  const skinIndices = new Uint16Array(count * 4);
+  const skinWeights = new Float32Array(count * 4);
+
+  const raw = new Float32Array(10);
+  const slots = new Array(10);
+
+  for (let i = 0; i < count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const dx = x + 0.09; // relative to figure torso centerline
+
+    // Smooth vertical chain from skate base (root) through head
+    const s0 = smoothstep(0.16, 0.32, y);
+    const s1 = smoothstep(0.75, 0.98, y);
+    const s2 = smoothstep(1.15, 1.35, y);
+    const s3 = smoothstep(1.36, 1.5, y);
+    const s4 = smoothstep(1.56, 1.72, y);
+    const s5 = smoothstep(1.78, 1.94, y);
+
+    const wRoot = 1 - s0;
+    const wAnkle = s0 * (1 - s1);
+    const wKnee = s1 * (1 - s2);
+    const wPelvis = s2 * (1 - s3);
+    const wSpine = s3 * (1 - s4);
+    const wChest = s4 * (1 - s5);
+    const wHead = s5;
+
+    // Rear flowing coat & hair behind torso (z > -0.05)
+    const wCape = smoothstep(-0.06, 0.08, z) * smoothstep(0.55, 0.85, y) * (1 - smoothstep(1.68, 1.9, y));
+
+    // Left/right arms in front/side plane (excluding rear coat)
+    const armY = smoothstep(0.85, 1.1, y) * (1 - smoothstep(1.68, 1.84, y));
+    const frontMask = 1 - smoothstep(-0.08, 0.04, z);
+    const armScale = armY * frontMask * (1 - wCape);
+    const wArmL = smoothstep(0.14, 0.24, -dx) * armScale;
+    const wArmR = smoothstep(0.14, 0.24, dx) * armScale;
+
+    const branchSum = Math.min(1, wCape + wArmL + wArmR);
+    const vScale = 1 - branchSum;
+
+    raw[0] = wRoot * vScale;
+    raw[1] = wAnkle * vScale;
+    raw[2] = wKnee * vScale;
+    raw[3] = wPelvis * vScale;
+    raw[4] = wSpine * vScale;
+    raw[5] = wChest * vScale;
+    raw[6] = wHead * vScale;
+    raw[7] = wArmL;
+    raw[8] = wArmR;
+    raw[9] = wCape;
+
+    for (let b = 0; b < 10; b++) {
+      slots[b] = b;
+    }
+    // Partial selection sort for top 4 bone weights
+    for (let k = 0; k < 4; k++) {
+      let best = k;
+      for (let m = k + 1; m < 10; m++) {
+        if (raw[slots[m]] > raw[slots[best]]) best = m;
+      }
+      const tmp = slots[k];
+      slots[k] = slots[best];
+      slots[best] = tmp;
+    }
+
+    let sum = 0;
+    for (let k = 0; k < 4; k++) {
+      sum += raw[slots[k]];
+    }
+    const base = i * 4;
+    if (sum > 1e-6) {
+      for (let k = 0; k < 4; k++) {
+        skinIndices[base + k] = slots[k];
+        skinWeights[base + k] = raw[slots[k]] / sum;
+      }
+    } else {
+      skinIndices[base] = 0;
+      skinWeights[base] = 1;
+    }
+  }
+
+  geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+  geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+  return geometry;
+}
+
+function createSkinnedInstance(templateParts) {
+  const group = new THREE.Group();
+  const bones = BONE_DEFS.map((d) => {
+    const bone = new THREE.Bone();
+    bone.name = d.name;
+    bone.position.set(d.pos[0], d.pos[1], d.pos[2]);
+    return bone;
+  });
+  for (let i = 0; i < BONE_DEFS.length; i++) {
+    const p = BONE_DEFS[i].parent;
+    if (p >= 0) bones[p].add(bones[i]);
+  }
+  const skeleton = new THREE.Skeleton(bones);
+  const skinnedMeshes = [];
+
+  for (let i = 0; i < templateParts.length; i++) {
+    const part = templateParts[i];
+    const mesh = new THREE.SkinnedMesh(part.geometry, part.material);
+    mesh.frustumCulled = false;
+    if (i === 0) {
+      mesh.add(bones[0]);
+      group.updateMatrixWorld(true);
+      mesh.updateMatrixWorld(true);
+    }
+    mesh.bind(skeleton);
+    group.add(mesh);
+    skinnedMeshes.push(mesh);
+  }
+
+  return { group, bones, skeleton, skinnedMeshes };
+}
+
 function loadSharedCharTemplate() {
   if (charTemplate) return Promise.resolve(charTemplate);
   if (typeof window === 'undefined') return Promise.resolve(null);
@@ -34,11 +174,9 @@ function loadSharedCharTemplate() {
           resolve(null);
           return;
         }
-        const meshes = [];
+        const parts = [];
         group.traverse((child) => {
-          if (child.isMesh) meshes.push(child);
-        });
-        for (const child of meshes) {
+          if (!child.isMesh) return;
           const oldMat = child.material;
           const map = oldMat?.map || null;
           if (map) {
@@ -50,12 +188,17 @@ function loadSharedCharTemplate() {
             map,
             side: THREE.DoubleSide
           });
-          child.material = basicMat;
           if (oldMat && oldMat !== basicMat) {
             oldMat.dispose?.();
           }
+          const geo = rigGeometryWithSkeleton(child.geometry);
+          parts.push({ geometry: geo, material: basicMat });
+        });
+        if (parts.length === 0) {
+          resolve(null);
+          return;
         }
-        charTemplate = group;
+        charTemplate = parts;
         resolve(charTemplate);
       },
       undefined,
@@ -122,6 +265,8 @@ export function createSkaterMesh(options = {}) {
   const modelHolder = new THREE.Group();
   visualPivot.add(modelHolder);
   let glbLoaded = false;
+  let glbRig = null;
+  let glbBones = null;
   let disposed = false;
 
   function attachTemplate(template) {
@@ -130,8 +275,10 @@ export function createSkaterMesh(options = {}) {
       ensureProceduralRider();
       return;
     }
-    const instance = template.clone();
-    modelHolder.add(instance);
+    const inst = createSkinnedInstance(template);
+    glbRig = inst;
+    glbBones = inst.bones;
+    modelHolder.add(inst.group);
     if (rider) rider.body.visible = false;
     glbLoaded = true;
   }
@@ -146,7 +293,7 @@ export function createSkaterMesh(options = {}) {
 
   const goggleMat = createToonMaterial({ color: currentRoadInfo.accent, emissive: currentRoadInfo.color, emissiveIntensity: 0.78 });
 
-  // Road-colored neon under-glow ring beneath the skates
+  // Road-colored neon under-glow ring centered beneath the skates
   const underGlowGeo = new THREE.RingGeometry(0.32, 0.56, 28);
   const underGlowMat = new THREE.MeshBasicMaterial({
     color: currentRoadInfo.color,
@@ -157,7 +304,7 @@ export function createSkaterMesh(options = {}) {
   });
   const underGlow = new THREE.Mesh(underGlowGeo, underGlowMat);
   underGlow.rotation.x = -Math.PI / 2;
-  underGlow.position.set(0, 0.03, -0.05);
+  underGlow.position.set(-0.07, 0.03, -0.32);
   visualPivot.add(underGlow);
 
   // Regalia Aura (wings / ring visible during Ultimate or Glide)
@@ -219,7 +366,7 @@ export function createSkaterMesh(options = {}) {
   }
 
   // Smoothed pose parameters so state flips (air / boost / grind) blend instead of snapping
-  const pose = { crouch: 0.42, lean: 0.32, armOut: 0, tuck: 0 };
+  const pose = { crouch: 0.24, lean: 0.24, armOut: 0, tuck: 0 };
   let lastPoseTime = null;
   const approach = (cur, target, k) => cur + (target - cur) * k;
 
@@ -240,9 +387,17 @@ export function createSkaterMesh(options = {}) {
     let yawY = 0;
     let pitchX = 0;
 
-    if (glbLoaded) {
+    if (glbLoaded && glbBones) {
+      const [, ankle, knee, pelvis, spine, chest, head, armL, armR, cape] = glbBones;
       modelHolder.position.y = 0;
       modelHolder.rotation.set(0, 0, 0);
+
+      const strideFreq = 4.5 + speed * 0.16;
+      const onGround = !airborne && !grinding && !walling;
+      const strideAmp = onGround ? Math.min(1, speed / 22) : 0.18;
+      const wave = Math.sin(timeSec * strideFreq);
+      const flow = Math.min(1, speed / 55);
+      let steerLean = 0;
 
       if (flags & STATE_WALL_L) {
         leanZ = -1.31; // ~75° tilt: feet on left wall, head inward (+X)
@@ -251,18 +406,10 @@ export function createSkaterMesh(options = {}) {
       } else if (grinding) {
         yawY = Math.PI * 0.42;
         leanZ = Math.sin(timeSec * 14) * 0.08;
-      } else if (state.isLobby || speed < 1) {
-        modelHolder.position.y = Math.sin(timeSec * 2.8) * 0.025;
-      } else {
-        leanZ = Math.max(-0.34, Math.min(0.34, -(state.vx || 0) * 0.022));
-        pitchX = boosting ? -0.26 : airborne ? -0.18 : -0.1;
-        if (!airborne) {
-          const strideFreq = 4.5 + speed * 0.16;
-          const sway = Math.sin(timeSec * strideFreq) * 0.045 * Math.min(1, speed / 18);
-          leanZ += sway;
-          modelHolder.rotation.y = -sway * 0.85;
-          modelHolder.position.y = Math.abs(Math.cos(timeSec * strideFreq)) * 0.028 * Math.min(1, speed / 22);
-        }
+      } else if (!state.isLobby && speed >= 1) {
+        steerLean = Math.max(-0.34, Math.min(0.34, -(state.vx || 0) * 0.022));
+        leanZ = steerLean + (onGround ? wave * 0.03 * strideAmp : 0);
+        pitchX = boosting ? -0.14 : airborne ? -0.08 : -0.04;
       }
 
       if ((state.trickTimer || 0) > 0) {
@@ -278,6 +425,46 @@ export function createSkaterMesh(options = {}) {
         leanZ += Math.sin(timeSec * 36) * 0.35;
       }
       visualPivot.rotation.set(pitchX, yawY, leanZ);
+
+      // 10-bone skeletal articulation
+      if (state.isLobby) {
+        const crouch = 0.08 + Math.sin(timeSec * 2.6) * 0.04;
+        const lean = 0.04;
+        ankle.rotation.set(-crouch * 0.42, 0, 0);
+        knee.rotation.set(crouch * 0.88, 0, 0);
+        pelvis.rotation.set(-crouch * 0.52, 0, 0);
+        spine.rotation.set(-lean * 0.55, Math.sin(timeSec * 1.4) * 0.04, 0);
+        chest.rotation.set(-lean * 0.55, Math.sin(timeSec * 1.4) * 0.05, 0);
+        head.rotation.set(lean * 0.85 + Math.sin(timeSec * 2.1) * 0.04, Math.sin(timeSec * 1.1) * 0.12, 0);
+        armL.rotation.set(Math.sin(timeSec * 2.2) * 0.06, 0, -0.06);
+        armR.rotation.set(-Math.sin(timeSec * 2.2) * 0.06, 0, 0.06);
+        cape.rotation.set(-(0.06 + Math.sin(timeSec * 2.6) * 0.04), Math.cos(timeSec * 1.8) * 0.04, 0);
+      } else {
+        const tCrouch = airborne ? 0.52 : boosting ? 0.42 : grinding ? 0.34 : 0.24;
+        const tLean = boosting ? 0.44 : airborne ? 0.28 : grinding ? 0.18 : 0.24;
+        const tArmOut = airborne || walling ? 0.65 : grinding ? 0.8 : 0;
+        const tTuck = boosting && !airborne && !grinding ? 1 : 0;
+        pose.crouch = approach(pose.crouch, tCrouch, k);
+        pose.lean = approach(pose.lean, tLean, k);
+        pose.armOut = approach(pose.armOut, tArmOut, k);
+        pose.tuck = approach(pose.tuck, tTuck, k);
+
+        const crouch = Math.max(0.05, pose.crouch + (onGround ? Math.sin(timeSec * strideFreq * 2) * 0.07 * strideAmp : 0));
+        ankle.rotation.set(-crouch * 0.42, 0, 0);
+        knee.rotation.set(crouch * 0.88, 0, 0);
+        pelvis.rotation.set(-crouch * 0.52, 0, 0);
+
+        spine.rotation.set(-pose.lean * 0.55, wave * strideAmp * 0.18, 0);
+        chest.rotation.set(-pose.lean * 0.55, wave * strideAmp * 0.22, 0);
+        head.rotation.set(pose.lean * 0.85, -steerLean * 0.7 - wave * strideAmp * 0.25, 0);
+
+        const swing = wave * strideAmp * 0.48 * (1 - pose.tuck * 0.55);
+        const staggerArm = (flags & STATE_STAGGER) ? Math.abs(Math.sin(timeSec * 24)) * 0.55 : 0;
+        armL.rotation.set(-swing - pose.tuck * 0.42, 0, -(0.06 + pose.armOut * 0.48 + staggerArm));
+        armR.rotation.set(swing - pose.tuck * 0.42, 0, 0.06 + pose.armOut * 0.48 + staggerArm);
+
+        cape.rotation.set(-(0.18 + flow * 0.52 + Math.sin(timeSec * 16) * 0.1), Math.cos(timeSec * 11) * 0.1, 0);
+      }
 
       const ultOn = (flags & (STATE_ULT | STATE_GLIDE)) !== 0;
       underGlow.scale.setScalar(boosting || ultOn ? 1.18 + Math.sin(timeSec * 14) * 0.06 : 1.0);
@@ -436,6 +623,9 @@ export function createSkaterMesh(options = {}) {
 
   function dispose() {
     disposed = true;
+    glbRig?.skeleton?.dispose();
+    glbRig = null;
+    glbBones = null;
     modelHolder.clear();
     trailMesh.parent?.remove(trailMesh);
     trailGeo.dispose();
