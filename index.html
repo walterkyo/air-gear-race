@@ -1,0 +1,278 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AIR GEAR // 飛輪少年 8P 立體競速</title>
+    <meta
+      name="description"
+      content="《飛輪少年》Three.js 2-8人即時連線立體空間 A-T 競速遊戲：貼牆滑行、欄杆磨滑、八道王之招式與特洛伊木馬高塔終點衝刺。"
+    />
+  </head>
+  <body>
+    <canvas id="game-canvas"></canvas>
+    <canvas id="speedlines-canvas"></canvas>
+
+    <!-- LOBBY OVERLAY -->
+    <div id="lobby-overlay" class="overlay active">
+      <header class="street-topbar">
+        <div class="brand-lockup">
+          <div class="brand-badge">AIR TRECK // 8P ONLINE</div>
+          <h1 class="brand-title">飛輪少年 <span>SKYWAY SPRINT</span></h1>
+        </div>
+        <div class="topbar-actions">
+          <div id="net-status" class="status-tag">CONNECTING...</div>
+          <button id="btn-mute-lobby" class="icon-btn" type="button" title="切換音效">🔊 音效 ON</button>
+        </div>
+      </header>
+
+      <main class="lobby-layout">
+        <section class="poster-panel lobby-controls-panel">
+          <div class="profile-row">
+            <label class="field-group">
+              <span class="field-label">暴風族代號 // RIDER NAME</span>
+              <input id="input-name" type="text" maxlength="16" value="小烏丸 // RIDER" />
+            </label>
+          </div>
+
+          <div class="section-block">
+            <div class="section-head">
+              <span>選擇你的「道」// SELECT ROAD &amp; REGALIA</span>
+            </div>
+            <div id="road-selector" class="road-grid"></div>
+          </div>
+
+          <div class="section-block">
+            <div class="section-head">
+              <span>A-T 調校類型 // TUNING SPEC</span>
+            </div>
+            <div id="spec-selector" class="spec-grid"></div>
+          </div>
+
+          <!-- ENTRY PANEL (OUTSIDE ROOM) -->
+          <div id="entry-panel" class="mode-block">
+            <div class="primary-actions">
+              <button id="btn-quick-play" class="cta-btn cta-yellow" type="button">
+                <span class="cta-main">⚡ 快速開戰 // QUICK PLAY</span>
+                <span class="cta-sub">立即加入或開啟 8 人競速房</span>
+              </button>
+              <button id="btn-create-room" class="cta-btn cta-cyan" type="button">
+                <span class="cta-main">＋ 建立專屬房間</span>
+                <span class="cta-sub">自訂 2–8 人與 AI 補位</span>
+              </button>
+            </div>
+
+            <div class="create-options">
+              <label class="inline-opt">
+                <span>賽道人數上限：</span>
+                <select id="select-racers-init">
+                  <option value="2">2 人對決</option>
+                  <option value="4">4 人混戰</option>
+                  <option value="6">6 人競速</option>
+                  <option value="8" selected>8 人滿編</option>
+                </select>
+              </label>
+              <label class="inline-opt checkbox-opt">
+                <input id="toggle-bots-init" type="checkbox" checked />
+                <span>空位由 AI 暴風族補滿</span>
+              </label>
+            </div>
+
+            <div class="join-code-row">
+              <input
+                id="input-room-code"
+                type="text"
+                maxlength="6"
+                placeholder="輸入房間代碼 (例: K7M2)"
+              />
+              <button id="btn-join-code" class="action-btn" type="button">加入房間</button>
+            </div>
+
+            <div class="open-rooms-box">
+              <div class="open-rooms-head">
+                <span>開放中房間 // LIVE ROOMS</span>
+                <button id="btn-refresh-rooms" class="mini-btn" type="button">↻ 重新整理</button>
+              </div>
+              <div id="open-rooms-list" class="open-rooms-list"></div>
+            </div>
+          </div>
+
+          <!-- ROOM PANEL (INSIDE ROOM) -->
+          <div id="room-panel" class="mode-block hidden">
+            <div class="room-header-bar">
+              <div class="room-code-sticker">
+                <span>ROOM CODE</span>
+                <strong id="room-code-display">----</strong>
+              </div>
+              <button id="btn-copy-invite" class="action-btn btn-cyan" type="button">📋 複製邀請連結</button>
+              <button id="btn-leave-room" class="action-btn btn-red" type="button">離開房間</button>
+            </div>
+
+            <div id="host-controls" class="host-config-bar">
+              <label class="inline-opt">
+                <span>參賽總人數：</span>
+                <select id="select-racers-room">
+                  <option value="2">2 人</option>
+                  <option value="3">3 人</option>
+                  <option value="4">4 人</option>
+                  <option value="5">5 人</option>
+                  <option value="6">6 人</option>
+                  <option value="7">7 人</option>
+                  <option value="8">8 人</option>
+                </select>
+              </label>
+              <label class="inline-opt checkbox-opt">
+                <input id="toggle-bots-room" type="checkbox" checked />
+                <span>AI 自動補位</span>
+              </label>
+            </div>
+
+            <div id="room-roster" class="roster-grid"></div>
+
+            <div class="room-footer-actions">
+              <button id="btn-ready" class="cta-btn cta-yellow" type="button">✓ 準備完成 // READY</button>
+              <button id="btn-start-race" class="cta-btn cta-red" type="button">🔥 開始競速 // START</button>
+            </div>
+          </div>
+
+          <div id="lobby-toast" class="lobby-toast hidden"></div>
+        </section>
+
+        <!-- RIGHT SIDE TURNTABLIST SHOWCASE CAPTION -->
+        <aside class="showcase-sidebar">
+          <div id="selected-showcase-card" class="poster-panel showcase-card">
+            <div class="showcase-tag">ACTIVE REGALIA LOADOUT</div>
+            <h2 id="showcase-road-name">風之道 // WING ROAD</h2>
+            <p id="showcase-regalia-name" class="regalia-sub">無限空域 // Bagram</p>
+            <p id="showcase-road-desc" class="showcase-desc"></p>
+            <div class="track-brief">
+              <div class="brief-title">POINT-TO-POINT 2,800M // 一決勝負</div>
+              <p>東雲東中屋頂 → 舊都心立體停車場 → 巨型管線鋼鐵吊臂 → 特洛伊木馬高塔 FIRE~~~!</p>
+            </div>
+          </div>
+
+          <div class="poster-panel controls-legend">
+            <div class="legend-title">操作指南 // CONTROLS</div>
+            <div class="keys-grid">
+              <div><kbd>W</kbd>/<kbd>S</kbd> 加速 / 煞車</div>
+              <div><kbd>A</kbd>/<kbd>D</kbd> 轉向 / 貼牆攀爬</div>
+              <div><kbd>SPACE</kbd> 跳躍 / 完美著地</div>
+              <div><kbd>SHIFT</kbd> 驅動能源加速</div>
+              <div><kbd>E</kbd>/<kbd>Q</kbd> 360° / 螺旋空翻</div>
+              <div><kbd>F</kbd> 釋放王之招式</div>
+            </div>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <!-- IN-RACE HUD OVERLAY -->
+    <div id="hud-overlay" class="overlay hidden">
+      <div class="hud-top">
+        <div class="hud-rank-block">
+          <div class="rank-sticker">
+            <span id="hud-rank">1</span>
+            <small id="hud-total">/8</small>
+          </div>
+          <div class="zone-meta">
+            <div id="hud-zone" class="zone-tag">東雲東中屋頂區</div>
+            <div id="hud-timer" class="timer-tag">00:00.00</div>
+          </div>
+        </div>
+
+        <div class="hud-progress-wrap">
+          <div id="hud-progress-track" class="progress-bar">
+            <div class="zone-ticks">
+              <span>屋頂</span>
+              <span>停車場</span>
+              <span>管線吊臂</span>
+              <span class="fire-tick">FIRE!</span>
+            </div>
+            <div id="hud-pips" class="pips-layer"></div>
+          </div>
+          <button id="btn-mute-race" class="icon-btn mini-mute" type="button">🔊</button>
+        </div>
+
+        <div class="hud-score-block">
+          <div class="score-sticker">
+            <span>TRICK SCORE</span>
+            <strong id="hud-score">0</strong>
+          </div>
+          <div id="hud-combo" class="combo-badge hidden">x1 COMBO</div>
+        </div>
+      </div>
+
+      <div class="hud-center">
+        <div id="hud-countdown" class="countdown-banner hidden">3</div>
+        <div id="hud-status-pills" class="status-pills"></div>
+        <div id="hud-land-prompt" class="land-prompt hidden">
+          <div class="land-ring"></div>
+          <span>[SPACE] 完美著地!</span>
+        </div>
+        <div id="hud-popups" class="popups-stack"></div>
+      </div>
+
+      <div class="hud-bottom">
+        <div class="speed-sticker">
+          <div class="speed-num-row">
+            <strong id="hud-speed">0</strong>
+            <span>KM/H</span>
+          </div>
+          <div id="hud-road-tag" class="road-tag">風之道 // 無限空域</div>
+        </div>
+
+        <div class="gauges-stack">
+          <div class="gauge-row">
+            <div class="gauge-label">
+              <span>DRIVE ENERGY // 驅動能源</span>
+              <strong id="hud-energy-val">85%</strong>
+            </div>
+            <div class="gauge-track">
+              <div id="hud-energy-fill" class="gauge-fill energy-fill"></div>
+            </div>
+          </div>
+          <div class="gauge-row">
+            <div class="gauge-label">
+              <span>TRICK GAUGE // 王之招式 <kbd>F</kbd></span>
+              <strong id="hud-gauge-val">0%</strong>
+            </div>
+            <div class="gauge-track">
+              <div id="hud-gauge-fill" class="gauge-fill trick-fill"></div>
+            </div>
+            <div id="hud-ult-ready" class="ult-ready-banner hidden">🔥 [F] 王之招式 READY!</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FINISH RESULTS OVERLAY -->
+    <div id="results-overlay" class="overlay hidden">
+      <div class="poster-panel results-card">
+        <div class="results-banner">
+          <span class="results-kicker">TROJAN HORSE SUMMIT // RACE COMPLETE</span>
+          <h2 id="results-winner">1ST PLACE // WINNER</h2>
+        </div>
+        <div class="table-wrap">
+          <table class="results-table">
+            <thead>
+              <tr>
+                <th>RANK</th>
+                <th>RIDER</th>
+                <th>ROAD</th>
+                <th>FINISH TIME</th>
+                <th>TRICK PTS</th>
+              </tr>
+            </thead>
+            <tbody id="results-table"></tbody>
+          </table>
+        </div>
+        <div class="results-actions">
+          <button id="btn-rematch" class="cta-btn cta-yellow" type="button">🔥 再戰一局 // REMATCH</button>
+          <button id="btn-back-lobby" class="action-btn btn-red" type="button">返回房間列表</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

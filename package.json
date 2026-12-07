@@ -1,0 +1,20 @@
+{
+  "name": "air-gear-race",
+  "version": "1.0.0",
+  "description": "AIR GEAR 8-Player Three.js Multiplayer Point-to-Point Trick Racing Game",
+  "type": "module",
+  "scripts": {
+    "dev:client": "vite",
+    "dev:server": "node server/index.js",
+    "build": "vite build",
+    "start": "node server/index.js",
+    "test": "node --test tests/*.test.js"
+  },
+  "dependencies": {
+    "three": "^0.174.0",
+    "ws": "^8.18.1"
+  },
+  "devDependencies": {
+    "vite": "^6.2.0"
+  }
+}

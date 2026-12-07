@@ -1,0 +1,11 @@
+node_modules
+dist
+src
+tests
+index.html
+vite.config.js
+vercel.json
+.git
+.env
+.env.*
+*.md
