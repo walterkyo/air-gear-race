@@ -403,14 +403,18 @@ test('Live 8-client WebSocket multiplayer room integration test', async () => {
   }
 });
 
-test('resolveWsUrl normalizes Fly.io/Vercel URLs and supports same-origin fallback', () => {
+test('resolveWsUrl normalizes Fly.io/Vercel URLs and supports same-origin/Vercel fallback', () => {
   assert.equal(resolveWsUrl('https://air-gear-race-ws.fly.dev/', null), 'wss://air-gear-race-ws.fly.dev/ws');
   assert.equal(resolveWsUrl('wss://air-gear-race-ws.fly.dev/ws/', null), 'wss://air-gear-race-ws.fly.dev/ws');
   assert.equal(resolveWsUrl('http://localhost:8080', null), 'ws://localhost:8080/ws');
   assert.equal(resolveWsUrl('air-gear-race-ws.fly.dev', null), 'wss://air-gear-race-ws.fly.dev/ws');
   assert.equal(
-    resolveWsUrl('', { protocol: 'https:', host: 'air-gear.vercel.app' }),
-    'wss://air-gear.vercel.app/ws'
+    resolveWsUrl('', { protocol: 'https:', host: 'air-gear-race-cpypb31tq-walterkyo1.vercel.app' }),
+    'wss://air-gear-race-ws.fly.dev/ws'
+  );
+  assert.equal(
+    resolveWsUrl('', { protocol: 'https:', host: 'play.custom-domain.com' }),
+    'wss://play.custom-domain.com/ws'
   );
   assert.equal(
     resolveWsUrl('', { protocol: 'http:', host: 'localhost:3000' }),

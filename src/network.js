@@ -20,6 +20,9 @@ export function resolveWsUrl(configuredUrl, loc) {
 
   const proto = loc && loc.protocol === 'https:' ? 'wss:' : 'ws:';
   const host = loc && loc.host ? loc.host : 'localhost:3000';
+  if (host.endsWith('.vercel.app')) {
+    return 'wss://air-gear-race-ws.fly.dev/ws';
+  }
   return `${proto}//${host}/ws`;
 }
 
