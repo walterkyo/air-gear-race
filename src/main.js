@@ -198,6 +198,7 @@ const activeTouches = new Map();
 function onTouchStart(e) {
   if (appMode !== 'race') return;
   if (e.target && e.target.closest('button')) return;
+  if (e.cancelable) e.preventDefault();
   audio.unlock();
   for (const t of e.changedTouches) {
     activeTouches.set(t.identifier, {
@@ -212,6 +213,7 @@ function onTouchStart(e) {
 
 function onTouchMove(e) {
   if (appMode !== 'race') return;
+  if (e.cancelable) e.preventDefault();
   const now = performance.now();
   for (const t of e.changedTouches) {
     const rec = activeTouches.get(t.identifier);
@@ -242,15 +244,37 @@ function onTouchMove(e) {
 }
 
 function onTouchEnd(e) {
+  if (appMode === 'race' && !(e.target && e.target.closest('button')) && e.cancelable) {
+    e.preventDefault();
+  }
   for (const t of e.changedTouches) {
     activeTouches.delete(t.identifier);
   }
 }
 
-window.addEventListener('touchstart', onTouchStart, { passive: true });
-window.addEventListener('touchmove', onTouchMove, { passive: true });
-window.addEventListener('touchend', onTouchEnd, { passive: true });
+window.addEventListener('touchstart', onTouchStart, { passive: false });
+window.addEventListener('touchmove', onTouchMove, { passive: false });
+window.addEventListener('touchend', onTouchEnd, { passive: false });
 window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+// Block iOS Safari pinch-zoom, long-press context menu, and accidental text selection during race
+for (const evName of ['gesturestart', 'gesturechange', 'gestureend']) {
+  window.addEventListener(
+    evName,
+    (e) => {
+      if (appMode === 'race' && e.cancelable) e.preventDefault();
+    },
+    { passive: false }
+  );
+}
+window.addEventListener('contextmenu', (e) => {
+  if (appMode === 'race') e.preventDefault();
+});
+window.addEventListener('selectstart', (e) => {
+  if (!e.target || (e.target.tagName !== 'INPUT' && e.target.tagName !== 'TEXTAREA')) {
+    e.preventDefault();
+  }
+});
 
 function readPlayerInput() {
   let m = 0;
