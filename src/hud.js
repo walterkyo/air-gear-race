@@ -113,7 +113,7 @@ export function createHudController(handlers) {
           <span>${r.name}</span>
           <span class="road-dot"></span>
         </div>
-        <div class="road-card-sub">${r.regaliaShort} // ${r.passiveDesc}</div>
+        <div class="road-card-sub">${r.regaliaShort}</div>
       `;
       btn.addEventListener('click', () => {
         selectedRoad = id;
@@ -130,7 +130,7 @@ export function createHudController(handlers) {
       btn.type = 'button';
       btn.className = `spec-btn${id === selectedSpec ? ' active' : ''}`;
       btn.title = sp.desc;
-      btn.innerHTML = `<span>${sp.name}</span><small>${sp.enName}</small>`;
+      btn.innerHTML = `<span>${sp.name}</span>`;
       btn.addEventListener('click', () => {
         selectedSpec = id;
         renderLoadoutSelectors();
@@ -139,12 +139,14 @@ export function createHudController(handlers) {
       el.specSelector.appendChild(btn);
     }
 
-    const activeRoad = ROADS[selectedRoad];
-    const activeSpec = SPECS[selectedSpec];
-    el.showcaseRoadName.textContent = `${activeRoad.name} // ${activeRoad.enName}`;
-    el.showcaseRoadName.style.color = activeRoad.color === '#FFD100' ? '#111318' : activeRoad.color;
-    el.showcaseRegaliaName.textContent = `${activeRoad.regalia} (${activeSpec.name})`;
-    el.showcaseRoadDesc.textContent = `${activeRoad.passiveDesc}｜王之招式：${activeRoad.ultDesc}`;
+    if (el.showcaseRoadName) {
+      const activeRoad = ROADS[selectedRoad];
+      const activeSpec = SPECS[selectedSpec];
+      el.showcaseRoadName.textContent = `${activeRoad.name} // ${activeRoad.enName}`;
+      el.showcaseRoadName.style.color = activeRoad.color === '#FFD100' ? '#111318' : activeRoad.color;
+      el.showcaseRegaliaName.textContent = `${activeRoad.regalia} (${activeSpec.name})`;
+      el.showcaseRoadDesc.textContent = `${activeRoad.passiveDesc}｜王之招式：${activeRoad.ultDesc}`;
+    }
   }
 
   function getProfile() {
@@ -160,13 +162,13 @@ export function createHudController(handlers) {
       el.netStatus.textContent = 'RECONNECTING...';
       el.netStatus.style.color = '#FF4500';
     } else {
-      el.netStatus.textContent = pingMs > 0 ? `ONLINE // ${pingMs}ms` : 'ONLINE';
+      el.netStatus.textContent = pingMs > 0 ? `ONLINE ${pingMs}ms` : 'ONLINE';
       el.netStatus.style.color = '#A3FF12';
     }
   }
 
   function updateMuteLabel(muted) {
-    el.btnMuteLobby.textContent = muted ? '🔇 音效 OFF' : '🔊 音效 ON';
+    el.btnMuteLobby.textContent = muted ? '🔇' : '🔊';
     el.btnMuteRace.textContent = muted ? '🔇' : '🔊';
   }
 

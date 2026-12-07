@@ -47,11 +47,18 @@ body {
 .overlay {
   position: fixed;
   inset: 0;
+  height: 100dvh;
   z-index: 10;
   display: flex;
   flex-direction: column;
-  padding: 18px 24px;
+  padding: 16px 22px;
   pointer-events: none;
+}
+
+#lobby-overlay {
+  pointer-events: auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .overlay.hidden {
@@ -168,17 +175,17 @@ body {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template-columns: minmax(420px, 560px) 1fr minmax(280px, 340px);
+  grid-template-columns: minmax(340px, 460px) 1fr;
   gap: 20px;
   align-items: start;
 }
 
 .lobby-controls-panel {
-  max-height: calc(100vh - 115px);
+  max-height: calc(100dvh - 102px);
   overflow-y: auto;
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
 }
 
 .profile-row {
@@ -1164,7 +1171,92 @@ kbd {
   .lobby-layout {
     grid-template-columns: 1fr;
   }
-  .showcase-sidebar {
-    display: none;
+}
+
+@media (max-width: 768px) {
+  .overlay {
+    padding: 10px 12px 24px;
+  }
+
+  .street-topbar {
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  .brand-title {
+    font-size: 26px;
+  }
+
+  .status-tag {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+
+  .lobby-layout {
+    flex: none;
+    display: block;
+  }
+
+  .lobby-controls-panel {
+    max-height: none;
+    overflow: visible;
+    padding: 12px;
+    gap: 10px;
+  }
+
+  .cta-btn {
+    align-items: center;
+    padding: 10px 8px;
+  }
+
+  .cta-main {
+    font-size: 14px;
+  }
+
+  .roster-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .hud-top {
+    grid-template-columns: auto 1fr;
+    gap: 8px;
+  }
+
+  .hud-score-block {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .hud-progress-wrap {
+    padding-top: 2px;
+  }
+
+  .rank-sticker span {
+    font-size: 36px;
+  }
+
+  .rank-sticker small {
+    font-size: 16px;
+  }
+
+  .speed-sticker {
+    padding: 6px 12px;
+  }
+
+  .speed-num-row strong {
+    font-size: 40px;
+  }
+
+  .gauges-stack {
+    width: 54vw;
+    padding: 7px 10px;
+  }
+
+  .results-card {
+    max-height: 90dvh;
+    overflow-y: auto;
   }
 }
+

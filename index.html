@@ -3,10 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>AIR GEAR // 飛輪少年 8P 立體競速</title>
+    <title>Air Gear</title>
     <meta
       name="description"
-      content="《飛輪少年》Three.js 2-8人即時連線立體空間 A-T 競速遊戲：貼牆滑行、欄杆磨滑、八道王之招式與特洛伊木馬高塔終點衝刺。"
+      content="Air Gear 2-8人即時連線立體空間 A-T 競速遊戲"
     />
   </head>
   <body>
@@ -17,12 +17,11 @@
     <div id="lobby-overlay" class="overlay active">
       <header class="street-topbar">
         <div class="brand-lockup">
-          <div class="brand-badge">AIR TRECK // 8P ONLINE</div>
-          <h1 class="brand-title">飛輪少年 <span>SKYWAY SPRINT</span></h1>
+          <h1 class="brand-title">Air Gear</h1>
         </div>
         <div class="topbar-actions">
           <div id="net-status" class="status-tag">CONNECTING...</div>
-          <button id="btn-mute-lobby" class="icon-btn" type="button" title="切換音效">🔊 音效 ON</button>
+          <button id="btn-mute-lobby" class="icon-btn" type="button" title="切換音效">🔊</button>
         </div>
       </header>
 
@@ -30,21 +29,21 @@
         <section class="poster-panel lobby-controls-panel">
           <div class="profile-row">
             <label class="field-group">
-              <span class="field-label">暴風族代號 // RIDER NAME</span>
-              <input id="input-name" type="text" maxlength="16" value="小烏丸 // RIDER" />
+              <span class="field-label">玩家名稱</span>
+              <input id="input-name" type="text" maxlength="16" value="RIDER" />
             </label>
           </div>
 
           <div class="section-block">
             <div class="section-head">
-              <span>選擇你的「道」// SELECT ROAD &amp; REGALIA</span>
+              <span>選擇「道」</span>
             </div>
             <div id="road-selector" class="road-grid"></div>
           </div>
 
           <div class="section-block">
             <div class="section-head">
-              <span>A-T 調校類型 // TUNING SPEC</span>
+              <span>A-T 調校</span>
             </div>
             <div id="spec-selector" class="spec-grid"></div>
           </div>
@@ -53,28 +52,26 @@
           <div id="entry-panel" class="mode-block">
             <div class="primary-actions">
               <button id="btn-quick-play" class="cta-btn cta-yellow" type="button">
-                <span class="cta-main">⚡ 快速開戰 // QUICK PLAY</span>
-                <span class="cta-sub">立即加入或開啟 8 人競速房</span>
+                <span class="cta-main">⚡ 快速開戰</span>
               </button>
               <button id="btn-create-room" class="cta-btn cta-cyan" type="button">
-                <span class="cta-main">＋ 建立專屬房間</span>
-                <span class="cta-sub">自訂 2–8 人與 AI 補位</span>
+                <span class="cta-main">＋ 建立房間</span>
               </button>
             </div>
 
             <div class="create-options">
               <label class="inline-opt">
-                <span>賽道人數上限：</span>
+                <span>人數：</span>
                 <select id="select-racers-init">
-                  <option value="2">2 人對決</option>
-                  <option value="4">4 人混戰</option>
-                  <option value="6">6 人競速</option>
-                  <option value="8" selected>8 人滿編</option>
+                  <option value="2">2 人</option>
+                  <option value="4">4 人</option>
+                  <option value="6">6 人</option>
+                  <option value="8" selected>8 人</option>
                 </select>
               </label>
               <label class="inline-opt checkbox-opt">
                 <input id="toggle-bots-init" type="checkbox" checked />
-                <span>空位由 AI 暴風族補滿</span>
+                <span>AI 補滿</span>
               </label>
             </div>
 
@@ -83,15 +80,15 @@
                 id="input-room-code"
                 type="text"
                 maxlength="6"
-                placeholder="輸入房間代碼 (例: K7M2)"
+                placeholder="輸入房號 (例: K7M2)"
               />
-              <button id="btn-join-code" class="action-btn" type="button">加入房間</button>
+              <button id="btn-join-code" class="action-btn" type="button">加入</button>
             </div>
 
             <div class="open-rooms-box">
               <div class="open-rooms-head">
-                <span>開放中房間 // LIVE ROOMS</span>
-                <button id="btn-refresh-rooms" class="mini-btn" type="button">↻ 重新整理</button>
+                <span>開放房間</span>
+                <button id="btn-refresh-rooms" class="mini-btn" type="button">↻</button>
               </div>
               <div id="open-rooms-list" class="open-rooms-list"></div>
             </div>
@@ -101,16 +98,16 @@
           <div id="room-panel" class="mode-block hidden">
             <div class="room-header-bar">
               <div class="room-code-sticker">
-                <span>ROOM CODE</span>
+                <span>房號</span>
                 <strong id="room-code-display">----</strong>
               </div>
-              <button id="btn-copy-invite" class="action-btn btn-cyan" type="button">📋 複製邀請連結</button>
-              <button id="btn-leave-room" class="action-btn btn-red" type="button">離開房間</button>
+              <button id="btn-copy-invite" class="action-btn btn-cyan" type="button">複製連結</button>
+              <button id="btn-leave-room" class="action-btn btn-red" type="button">離開</button>
             </div>
 
             <div id="host-controls" class="host-config-bar">
               <label class="inline-opt">
-                <span>參賽總人數：</span>
+                <span>人數：</span>
                 <select id="select-racers-room">
                   <option value="2">2 人</option>
                   <option value="3">3 人</option>
@@ -123,46 +120,20 @@
               </label>
               <label class="inline-opt checkbox-opt">
                 <input id="toggle-bots-room" type="checkbox" checked />
-                <span>AI 自動補位</span>
+                <span>AI 補位</span>
               </label>
             </div>
 
             <div id="room-roster" class="roster-grid"></div>
 
             <div class="room-footer-actions">
-              <button id="btn-ready" class="cta-btn cta-yellow" type="button">✓ 準備完成 // READY</button>
-              <button id="btn-start-race" class="cta-btn cta-red" type="button">🔥 開始競速 // START</button>
+              <button id="btn-ready" class="cta-btn cta-yellow" type="button">✓ 準備</button>
+              <button id="btn-start-race" class="cta-btn cta-red" type="button">🔥 開始競速</button>
             </div>
           </div>
 
           <div id="lobby-toast" class="lobby-toast hidden"></div>
         </section>
-
-        <!-- RIGHT SIDE TURNTABLIST SHOWCASE CAPTION -->
-        <aside class="showcase-sidebar">
-          <div id="selected-showcase-card" class="poster-panel showcase-card">
-            <div class="showcase-tag">ACTIVE REGALIA LOADOUT</div>
-            <h2 id="showcase-road-name">風之道 // WING ROAD</h2>
-            <p id="showcase-regalia-name" class="regalia-sub">無限空域 // Bagram</p>
-            <p id="showcase-road-desc" class="showcase-desc"></p>
-            <div class="track-brief">
-              <div class="brief-title">POINT-TO-POINT 2,800M // 一決勝負</div>
-              <p>東雲東中屋頂 → 舊都心立體停車場 → 巨型管線鋼鐵吊臂 → 特洛伊木馬高塔 FIRE~~~!</p>
-            </div>
-          </div>
-
-          <div class="poster-panel controls-legend">
-            <div class="legend-title">操作指南 // CONTROLS</div>
-            <div class="keys-grid">
-              <div><kbd>W</kbd>/<kbd>S</kbd> 加速 / 煞車</div>
-              <div><kbd>A</kbd>/<kbd>D</kbd> 轉向 / 貼牆攀爬</div>
-              <div><kbd>SPACE</kbd> 跳躍 / 完美著地</div>
-              <div><kbd>SHIFT</kbd> 驅動能源加速</div>
-              <div><kbd>E</kbd>/<kbd>Q</kbd> 360° / 螺旋空翻</div>
-              <div><kbd>F</kbd> 釋放王之招式</div>
-            </div>
-          </div>
-        </aside>
       </main>
     </div>
 
