@@ -67,7 +67,7 @@ function drawHalftoneStrip(ctx, x0, y0, w, h, step = 12, radius = 2.4, color = '
   }
 }
 
-export function createRoadTexture(roadHex = '#2a303c', curbHex = '#FFD100', zoneIndex = 0) {
+export function createRoadTexture(roadHex = '#2a303c', curbHex = '#FFD100', zoneIndex = 0, themeId = '') {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 512;
@@ -76,20 +76,40 @@ export function createRoadTexture(roadHex = '#2a303c', curbHex = '#FFD100', zone
   ctx.fillStyle = roadHex;
   ctx.fillRect(0, 0, 512, 512);
 
-  // Oh! great manga halftone screentone strips along outer lanes
-  drawHalftoneStrip(ctx, 44, 0, 88, 512, 14, 2.5, 'rgba(11,12,16,0.34)');
-  drawHalftoneStrip(ctx, 380, 0, 88, 512, 14, 2.5, 'rgba(11,12,16,0.34)');
+  if (themeId === 'cyber') {
+    // 09. Virtual Cyber World neon grid
+    ctx.strokeStyle = curbHex;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.35;
+    for (let x = 48; x < 464; x += 48) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 512);
+      ctx.stroke();
+    }
+    for (let y = 0; y < 512; y += 48) {
+      ctx.beginPath();
+      ctx.moveTo(45, y);
+      ctx.lineTo(467, y);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  } else {
+    // Oh! great manga halftone screentone strips along outer lanes
+    drawHalftoneStrip(ctx, 44, 0, 88, 512, 14, 2.5, 'rgba(11,12,16,0.34)');
+    drawHalftoneStrip(ctx, 380, 0, 88, 512, 14, 2.5, 'rgba(11,12,16,0.34)');
 
-  // Hand-inked speed hatching lines near edges
-  ctx.strokeStyle = 'rgba(11, 12, 16, 0.52)';
-  ctx.lineWidth = 3;
-  for (let y = 0; y < 512; y += 24) {
-    ctx.beginPath();
-    ctx.moveTo(46, y);
-    ctx.lineTo(74, y - 10);
-    ctx.moveTo(466, y);
-    ctx.lineTo(438, y - 10);
-    ctx.stroke();
+    // Hand-inked speed hatching lines near edges
+    ctx.strokeStyle = 'rgba(11, 12, 16, 0.52)';
+    ctx.lineWidth = 3;
+    for (let y = 0; y < 512; y += 24) {
+      ctx.beginPath();
+      ctx.moveTo(46, y);
+      ctx.lineTo(74, y - 10);
+      ctx.moveTo(466, y);
+      ctx.lineTo(438, y - 10);
+      ctx.stroke();
+    }
   }
 
   // Bold hazard curbs + heavy ink border
@@ -117,17 +137,18 @@ export function createRoadTexture(roadHex = '#2a303c', curbHex = '#FFD100', zone
 
   // Stenciled street-graffito tags on asphalt
   const tags = ['AT // ROAD', 'PARTS WAR', 'KOGARASU', 'FIRE~~~!!'];
+  const label = themeId ? themeId.toUpperCase() : tags[zoneIndex % tags.length];
   ctx.save();
   ctx.translate(256, 256);
   ctx.rotate(-0.08);
   ctx.font = 'italic 900 34px Impact, Arial Black, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillStyle = 'rgba(246, 243, 234, 0.16)';
-  ctx.fillText(tags[zoneIndex % tags.length], 0, 0);
+  ctx.fillStyle = themeId === 'cyber' ? 'rgba(0, 240, 255, 0.28)' : 'rgba(246, 243, 234, 0.16)';
+  ctx.fillText(label, 0, 0);
   ctx.restore();
 
   // Crisp lane dashes
-  ctx.fillStyle = 'rgba(246,243,234,0.3)';
+  ctx.fillStyle = themeId === 'cyber' ? curbHex : 'rgba(246,243,234,0.3)';
   for (let y = 16; y < 512; y += 85) {
     ctx.fillRect(142, y, 8, 44);
     ctx.fillRect(362, y, 8, 44);
@@ -153,7 +174,79 @@ export function createWallTexture(style = 'billboard', accentHex = '#00D4FF', in
   canvas.height = 256;
   const ctx = canvas.getContext('2d');
 
-  if (style === 'glass_facade') {
+  if (style === 'skyscraper_climb') {
+    ctx.fillStyle = '#0e1d30';
+    ctx.fillRect(0, 0, 512, 256);
+    drawHalftoneStrip(ctx, 0, 0, 512, 256, 14, 2.2, 'rgba(0,212,255,0.16)');
+    // Skyscraper glass window grid + glowing vertical climb chevrons
+    for (let x = 14; x < 512; x += 64) {
+      for (let y = 16; y < 248; y += 44) {
+        ctx.fillStyle = ((x + y) % 128 === 0) ? '#38bdf8' : '#1b3b5c';
+        ctx.fillRect(x, y, 48, 30);
+        ctx.strokeStyle = '#0b0c10';
+        ctx.lineWidth = 3;
+        ctx.strokeRect(x, y, 48, 30);
+      }
+    }
+    // Bright upward climb stripes (note v=0 bottom, v=1 top in WebGL)
+    for (let x = 64; x < 512; x += 128) {
+      ctx.strokeStyle = '#FFD100';
+      ctx.lineWidth = 8;
+      for (let cy = 44; cy <= 220; cy += 58) {
+        ctx.beginPath();
+        ctx.moveTo(x - 26, cy + 16);
+        ctx.lineTo(x, cy - 12);
+        ctx.lineTo(x + 26, cy + 16);
+        ctx.stroke();
+      }
+    }
+    ctx.fillStyle = '#00F0FF';
+    ctx.font = 'italic 900 28px Impact, Arial Black, sans-serif';
+    ctx.fillText('VERTICAL CLIMB ^^^', 22, 34);
+  } else if (style === 'cyber') {
+    ctx.fillStyle = '#070b1a';
+    ctx.fillRect(0, 0, 512, 256);
+    ctx.strokeStyle = '#00F0FF';
+    ctx.lineWidth = 2;
+    for (let x = 0; x <= 512; x += 32) {
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, 256);
+      ctx.stroke();
+    }
+    for (let y = 0; y <= 256; y += 32) {
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(512, y);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = '#FF00A0';
+    ctx.lineWidth = 5;
+    ctx.strokeRect(24, 34, 464, 188);
+    ctx.fillStyle = '#00F0FF';
+    ctx.font = 'italic 900 34px Impact, Arial Black, sans-serif';
+    ctx.fillText('CYBER STREAM // DATA WALL', 36, 138);
+  } else if (style === 'graffiti_arch') {
+    ctx.fillStyle = '#1f1d28';
+    ctx.fillRect(0, 0, 512, 256);
+    drawHalftoneStrip(ctx, 0, 0, 512, 256, 14, 2.2, 'rgba(11,12,16,0.38)');
+    // Colorful manga street graffiti blocks & tags
+    ctx.fillStyle = '#FF2BD6';
+    ctx.beginPath();
+    ctx.arc(140, 128, 70, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#00D4FF';
+    ctx.fillRect(240, 56, 220, 74);
+    ctx.strokeStyle = '#0b0c10';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(240, 56, 220, 74);
+    ctx.fillStyle = '#FFD100';
+    ctx.font = 'italic 900 44px Impact, Arial Black, sans-serif';
+    ctx.fillText(GANG_STENCILS[index % GANG_STENCILS.length], 24, 140);
+    ctx.fillStyle = '#A3FF12';
+    ctx.font = 'italic 900 28px Impact, Arial Black, sans-serif';
+    ctx.fillText('ROP // WALL RIDE >>>', 26, 204);
+  } else if (style === 'glass_facade') {
     ctx.fillStyle = '#142a3d';
     ctx.fillRect(0, 0, 512, 256);
     drawHalftoneStrip(ctx, 0, 0, 512, 256, 16, 2.2, 'rgba(0,212,255,0.16)');
@@ -205,6 +298,128 @@ export function createWallTexture(style = 'billboard', accentHex = '#00D4FF', in
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createChainLinkFenceTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+  ctx.clearRect(0, 0, 512, 256);
+
+  // Subtle dark tint
+  ctx.fillStyle = 'rgba(20, 24, 34, 0.28)';
+  ctx.fillRect(0, 0, 512, 256);
+
+  // Diamond wire lattice
+  ctx.strokeStyle = '#d4dce8';
+  ctx.lineWidth = 4;
+  for (let d = -256; d < 768; d += 26) {
+    ctx.beginPath();
+    ctx.moveTo(d, 0);
+    ctx.lineTo(d + 256, 256);
+    ctx.moveTo(d + 256, 0);
+    ctx.lineTo(d, 256);
+    ctx.stroke();
+  }
+
+  // Torn jagged hole silhouette in center like Image_(39).jpeg fence
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.beginPath();
+  ctx.moveTo(210, 82);
+  ctx.lineTo(256, 58);
+  ctx.lineTo(304, 92);
+  ctx.lineTo(288, 152);
+  ctx.lineTo(246, 178);
+  ctx.lineTo(202, 138);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+
+  // Heavy border frame + warning stripe
+  ctx.strokeStyle = '#0b0c10';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(4, 4, 504, 248);
+  ctx.fillStyle = '#FFD100';
+  ctx.fillRect(16, 12, 480, 16);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createContainerTexture(colorHex = '#1f6f8b') {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = colorHex;
+  ctx.fillRect(0, 0, 256, 128);
+
+  // Corrugated vertical steel ribs + ink shading
+  for (let x = 8; x < 248; x += 16) {
+    ctx.fillStyle = 'rgba(11, 12, 16, 0.28)';
+    ctx.fillRect(x, 8, 5, 112);
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.16)';
+    ctx.fillRect(x + 5, 8, 3, 112);
+  }
+
+  ctx.strokeStyle = '#0b0c10';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(2, 2, 252, 124);
+
+  ctx.fillStyle = '#F6F3EA';
+  ctx.font = 'italic 900 22px Impact, Arial Black, sans-serif';
+  ctx.fillText('AT-CARGO // 04', 20, 42);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+export function createLedRampTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = '#141923';
+  ctx.fillRect(0, 0, 256, 512);
+  drawHalftoneStrip(ctx, 16, 0, 224, 512, 14, 2.2, 'rgba(0,212,255,0.12)');
+
+  // Side orange/ink borders
+  ctx.fillStyle = '#FF5E1A';
+  ctx.fillRect(0, 0, 20, 512);
+  ctx.fillRect(236, 0, 20, 512);
+  ctx.strokeStyle = '#0b0c10';
+  ctx.lineWidth = 8;
+  ctx.strokeRect(4, 4, 248, 504);
+
+  // Glowing cyan launch chevrons pointing up
+  ctx.strokeStyle = '#00F0FF';
+  ctx.lineWidth = 14;
+  for (let y = 130; y < 480; y += 92) {
+    ctx.beginPath();
+    ctx.moveTo(56, y + 36);
+    ctx.lineTo(128, y - 16);
+    ctx.lineTo(200, y + 36);
+    ctx.stroke();
+  }
+
+  // Top LED header bar matching RAMP C in Image_(39).jpeg
+  ctx.fillStyle = '#0b0c10';
+  ctx.fillRect(20, 12, 216, 58);
+  ctx.fillStyle = '#FF1744';
+  ctx.font = 'italic 900 36px Impact, Arial Black, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('LED JUMP', 128, 42);
+
+  const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   return tex;
 }

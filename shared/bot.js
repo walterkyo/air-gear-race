@@ -19,6 +19,7 @@ export function computeBotInput(bot, allRacers, track, raceTimeSec) {
 
   let mask = INPUT_FWD;
   const skill = 0.58 + ((bot.slot * 37) % 10) * 0.025; // 0.58..0.805 per-bot skill
+  const routeGroup = bot.slot % 3;
   const laneBias = ((bot.slot % 4) - 1.5) * 2.4;
 
   // Mild rubber-banding relative to lead human so pack stays competitive without unfair teleporting
@@ -28,10 +29,36 @@ export function computeBotInput(bot, allRacers, track, raceTimeSec) {
   }
   const behindLeader = leaderS - bot.s;
 
-  // Look ahead along spline for ramps, wind tunnels, rails, and gaps
+  // Look ahead along spline for vertical skyscraper walls, elevated decks, ramps, wind tunnels, and gaps
   const lookS = bot.s + 14;
+  const frame = track.sampleTrack(lookS);
   let targetX = laneBias + Math.sin(raceTimeSec * 0.9 + bot.slot * 1.7) * 2.2;
   let wantJump = false;
+
+  // Route Group 0: Seek vertical skyscraper climb walls -> +12m skybridges
+  if (routeGroup === 0 && !(bot.flags & (STATE_WALL_L | STATE_WALL_R))) {
+    for (let i = 0; i < track.walls.length; i++) {
+      const w = track.walls[i];
+      if (w.isVerticalClimb && bot.s >= w.sStart - 22 && bot.s <= w.sEnd - 8 && bot.y < 3.0) {
+        targetX = w.side * (frame.halfWidth + 0.5);
+        break;
+      }
+    }
+  }
+
+  // Route Group 1: Seek jump-required container decks & LED ramps -> elevated flyovers
+  if (routeGroup === 1 && track.elevatedDecks) {
+    for (let i = 0; i < track.elevatedDecks.length; i++) {
+      const d = track.elevatedDecks[i];
+      if (d.height <= 6.0 && bot.s >= d.sStart - 20 && bot.s <= d.sEnd) {
+        targetX = (d.xMin + d.xMax) * 0.5;
+        if (bot.s >= d.sStart - 8 && bot.s <= d.sStart + 2 && bot.y < d.height - 1.0 && !(bot.flags & STATE_AIR)) {
+          wantJump = true;
+        }
+        break;
+      }
+    }
+  }
 
   // Seek nearby wind tunnels
   for (let i = 0; i < track.windTunnels.length; i++) {
@@ -43,7 +70,7 @@ export function computeBotInput(bot, allRacers, track, raceTimeSec) {
     }
   }
 
-  // Seek nearby ramps (especially before rooftop gaps)
+  // Seek nearby ramps (especially before elevated flyovers & rooftop gaps)
   for (let i = 0; i < track.ramps.length; i++) {
     const r = track.ramps[i];
     if (bot.s >= r.sStart - 24 && bot.s <= r.sEnd) {
@@ -55,36 +82,41 @@ export function computeBotInput(bot, allRacers, track, raceTimeSec) {
     }
   }
 
-  // Jump before rooftop gaps if not on ramp
+  // Avoid center drop on split bridges and jump rooftop gaps
   for (let i = 0; i < track.gaps.length; i++) {
     const g = track.gaps[i];
-    if (bot.s >= g.sStart - 5 && bot.s <= g.sStart + 2 && !(bot.flags & STATE_AIR)) {
-      wantJump = true;
+    if (bot.s >= g.sStart - 16 && bot.s <= g.sEnd) {
+      if (g.kind === 'split_bridge' && Math.abs(targetX) < 3.5) {
+        targetX = (bot.slot % 2 === 0 ? -1 : 1) * 5.2;
+      }
+      if (bot.s >= g.sStart - 5 && bot.s <= g.sStart + 2 && !(bot.flags & STATE_AIR)) {
+        wantJump = true;
+      }
     }
   }
 
-  // Steering toward targetX (or along wall if wall-riding)
+  // Steering toward targetX (or climbing skyscraper / wall if wall-riding)
   if (bot.flags & STATE_WALL_L) {
-    if (bot.y < 5.5) mask |= INPUT_LEFT;
-    if (((Math.floor(raceTimeSec * 10) + bot.slot) % 19) === 0 && bot.y > 4.2) {
+    const wall = track.walls[bot.wallId];
+    if (wall?.isVerticalClimb || bot.y < 5.5) mask |= INPUT_LEFT;
+    if (!wall?.isVerticalClimb && ((Math.floor(raceTimeSec * 10) + bot.slot) % 19) === 0 && bot.y > 4.2) {
       wantJump = true;
     }
   } else if (bot.flags & STATE_WALL_R) {
-    if (bot.y < 5.5) mask |= INPUT_RIGHT;
-    if (((Math.floor(raceTimeSec * 10) + bot.slot) % 19) === 0 && bot.y > 4.2) {
+    const wall = track.walls[bot.wallId];
+    if (wall?.isVerticalClimb || bot.y < 5.5) mask |= INPUT_RIGHT;
+    if (!wall?.isVerticalClimb && ((Math.floor(raceTimeSec * 10) + bot.slot) % 19) === 0 && bot.y > 4.2) {
       wantJump = true;
     }
   } else {
-    const frame = track.sampleTrack(lookS);
-    const clampedTargetX = Math.max(-frame.halfWidth + 1.5, Math.min(frame.halfWidth - 1.5, targetX));
-    const dx = clampedTargetX - bot.x;
+    const dx = targetX - bot.x;
     if (dx < -0.9) mask |= INPUT_LEFT;
     else if (dx > 0.9) mask |= INPUT_RIGHT;
   }
 
   // Aerial tricks + Perfect Landing timing
   if (bot.flags & STATE_AIR) {
-    const floorY = track.getFloorY(bot.s, bot.x);
+    const floorY = track.getFloorY(bot.s, bot.x, bot.y);
     const heightAbove = bot.y - floorY;
     if (bot.vy < -2.0 && heightAbove <= 3.8 && bot.airPeakY >= 2.8 && bot.trickTimer <= 0.05) {
       // Timed air-cushion landing attempt gated by bot skill hash

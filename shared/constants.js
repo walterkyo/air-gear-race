@@ -161,15 +161,142 @@ export const SPECS = {
   }
 };
 
+export const SCENE_THEMES = {
+  subway: {
+    id: 'subway',
+    name: '01. 廢棄地鐵與地下隧道',
+    shortName: '廢棄地鐵',
+    enName: 'SUBWAYS & TUNNELS',
+    roadColor: '#232730',
+    curbColor: '#FFB300',
+    accentColor: '#FF6B00',
+    skyTop: '#0F1320',
+    skyBottom: '#2B2233',
+    wallStyle: 'graffiti_arch'
+  },
+  highway: {
+    id: 'highway',
+    name: '02. 深夜高架橋與都市公路',
+    shortName: '深夜高架橋',
+    enName: 'MIDNIGHT HIGHWAY',
+    roadColor: '#1E2430',
+    curbColor: '#00FF9D',
+    accentColor: '#00D4FF',
+    skyTop: '#0B132B',
+    skyBottom: '#1C2E52',
+    wallStyle: 'billboard'
+  },
+  rooftops: {
+    id: 'rooftops',
+    name: '03. 天台與摩天大樓群',
+    shortName: '摩天大樓',
+    enName: 'SKYSCRAPER SPIRES',
+    roadColor: '#2A303C',
+    curbColor: '#FFD100',
+    accentColor: '#FF5E1A',
+    skyTop: '#1A346B',
+    skyBottom: '#FF9E5E',
+    wallStyle: 'skyscraper_climb'
+  },
+  dock: {
+    id: 'dock',
+    name: '04. 工業區與集裝箱碼頭',
+    shortName: '貨櫃碼頭',
+    enName: 'CONTAINER DOCKS',
+    roadColor: '#282C34',
+    curbColor: '#FF5E1A',
+    accentColor: '#FFD100',
+    skyTop: '#1C304A',
+    skyBottom: '#E07A5F',
+    wallStyle: 'billboard'
+  },
+  alleys: {
+    id: 'alleys',
+    name: '05. 舊區小巷與疊樓梯',
+    shortName: '舊區小巷',
+    enName: 'OLD TOWN ALLEYS',
+    roadColor: '#26232B',
+    curbColor: '#FF2BD6',
+    accentColor: '#FFD100',
+    skyTop: '#1B1630',
+    skyBottom: '#D65A6F',
+    wallStyle: 'graffiti_arch'
+  },
+  bridge: {
+    id: 'bridge',
+    name: '06. 半空懸吊式軌道大橋',
+    shortName: '懸吊大橋',
+    enName: 'SUSPENSION BRIDGE',
+    roadColor: '#1F2937',
+    curbColor: '#00D4FF',
+    accentColor: '#38BDF8',
+    skyTop: '#163566',
+    skyBottom: '#78B6E8',
+    wallStyle: 'glass_facade'
+  },
+  reservoir: {
+    id: 'reservoir',
+    name: '07. 地下水路與排水巨塔',
+    shortName: '地下水路',
+    enName: 'UNDERGROUND RESERVOIR',
+    roadColor: '#192830',
+    curbColor: '#00E5FF',
+    accentColor: '#00FF9D',
+    skyTop: '#0B1D26',
+    skyBottom: '#1F4959',
+    wallStyle: 'parking'
+  },
+  amusement: {
+    id: 'amusement',
+    name: '08. 廢棄遊樂場與摩天輪',
+    shortName: '廢棄遊樂場',
+    enName: 'ABANDONED AMUSEMENT PARK',
+    roadColor: '#252036',
+    curbColor: '#00FFE0',
+    accentColor: '#FF2BD6',
+    skyTop: '#1E2D5A',
+    skyBottom: '#B8749E',
+    wallStyle: 'billboard'
+  },
+  cyber: {
+    id: 'cyber',
+    name: '09. 虛擬世界與電網數據流',
+    shortName: '電網數據流',
+    enName: 'VIRTUAL CYBER WORLD',
+    roadColor: '#0D1326',
+    curbColor: '#00F0FF',
+    accentColor: '#FF00A0',
+    skyTop: '#060918',
+    skyBottom: '#1B1142',
+    wallStyle: 'cyber'
+  },
+  tropaeum: {
+    id: 'tropaeum',
+    name: '10. 終極之塔・空之玉座',
+    shortName: 'FIRE! 空之玉座',
+    enName: 'TROPAEUM // FIRE~~~!',
+    roadColor: '#1A1423',
+    curbColor: '#FF1744',
+    accentColor: '#FFD100',
+    skyTop: '#14112B',
+    skyBottom: '#FF3D57',
+    wallStyle: 'skyscraper_climb'
+  }
+};
+
+export const SCENE_THEME_POOL = ['subway', 'highway', 'rooftops', 'dock', 'alleys', 'bridge', 'reservoir', 'amusement', 'cyber'];
+
 export const ZONES = [
   {
     index: 0,
     sStart: 0,
     sEnd: 700,
     name: '東雲東中屋頂區',
+    shortName: '屋頂',
     enName: 'SHINONOME ROOFTOPS',
     roadColor: '#3A4252',
     curbColor: '#FFD100',
+    accentColor: '#FF5E1A',
     skyTop: '#244A8E',
     skyBottom: '#FFB36B'
   },
@@ -178,9 +305,11 @@ export const ZONES = [
     sStart: 700,
     sEnd: 1450,
     name: '舊都心立體停車場',
+    shortName: '停車場',
     enName: 'OLD METRO SKY-PARKING',
     roadColor: '#2F343E',
     curbColor: '#00D4FF',
+    accentColor: '#00FF9D',
     skyTop: '#1E2A5E',
     skyBottom: '#F27D52'
   },
@@ -189,9 +318,11 @@ export const ZONES = [
     sStart: 1450,
     sEnd: 2150,
     name: '巨型管線與鋼鐵吊臂',
+    shortName: '管線吊臂',
     enName: 'SKYLINE PIPES & CRANES',
     roadColor: '#36323B',
     curbColor: '#FF5E1A',
+    accentColor: '#FFD100',
     skyTop: '#181E46',
     skyBottom: '#E04D6B'
   },
@@ -200,9 +331,11 @@ export const ZONES = [
     sStart: 2150,
     sEnd: TRACK_LENGTH,
     name: '特洛伊木馬高塔 // FIRE~~~!',
+    shortName: 'FIRE!',
     enName: 'TROJAN HORSE TOWER // FIRE!',
     roadColor: '#242730',
     curbColor: '#FF1744',
+    accentColor: '#FFD100',
     skyTop: '#14112B',
     skyBottom: '#FF3D57'
   }

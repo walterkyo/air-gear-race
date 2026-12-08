@@ -35,7 +35,7 @@ import { createNetworkClient } from './network.js';
 import { createHudController } from './hud.js';
 
 // 1. Track & Renderer Setup
-const track = createTrack();
+let track = createTrack(Math.floor(Math.random() * 0x7fffffff) + 1);
 const gameCanvas = document.getElementById('game-canvas');
 const speedCanvas = document.getElementById('speedlines-canvas');
 
@@ -66,7 +66,7 @@ const rimLight = new THREE.DirectionalLight(0x00d4ff, 0.65);
 rimLight.position.set(-140, 80, -180);
 scene.add(rimLight);
 
-const trackVisuals = createTrackVisuals(track);
+let trackVisuals = createTrackVisuals(track);
 scene.add(trackVisuals.group);
 
 const vfx = createVfxSystem(scene, speedCanvas);
@@ -89,6 +89,22 @@ let lobbySkater = createSkaterMesh({ name: 'PLAYER', road: 'wind', char: 'jin', 
 const lobbyStartPos = track.trackToWorld(14, 0, 0);
 lobbySkater.root.position.set(lobbyStartPos.x, lobbyStartPos.y + 0.05, lobbyStartPos.z);
 scene.add(lobbySkater.root);
+
+function rebuildTrackForSeed(seed) {
+  const numericSeed = Math.max(1, (Number(seed) || 1) >>> 0);
+  if (track && track.seed === numericSeed) return;
+  track = createTrack(numericSeed);
+  scene.remove(trackVisuals.group);
+  trackVisuals.dispose();
+  trackVisuals = createTrackVisuals(track);
+  scene.add(trackVisuals.group);
+  const pos = track.trackToWorld(14, 0, 0);
+  lobbyStartPos.x = pos.x;
+  lobbyStartPos.y = pos.y;
+  lobbyStartPos.z = pos.z;
+  lobbySkater.root.position.set(pos.x, pos.y + 0.05, pos.z);
+  hud.updateTrackZones(track.zones);
+}
 
 function setLobbyRider(charId, roadId) {
   if (lobbySkater.charId !== charId) {
@@ -351,6 +367,7 @@ const network = createNetworkClient({
         mySlot = msg.slot;
         isReady = false;
         appMode = 'lobby';
+        if (currentRoom?.mapSeed) rebuildTrackForSeed(currentRoom.mapSeed);
         lobbySkater.root.visible = true;
         hud.showScreen('lobby');
         hud.renderRoomState(currentRoom, mySlot);
@@ -362,6 +379,7 @@ const network = createNetworkClient({
 
       case 'room_state':
         currentRoom = msg.room;
+        if (currentRoom?.mapSeed) rebuildTrackForSeed(currentRoom.mapSeed);
         if (currentRoom.phase === PHASE.LOBBY && appMode !== 'lobby') {
           clearRaceMeshes();
           appMode = 'lobby';
@@ -388,6 +406,7 @@ const network = createNetworkClient({
         break;
 
       case 'race_started':
+        if (msg.mapSeed) rebuildTrackForSeed(msg.mapSeed);
         startLocalRaceView(msg.roster, msg.countdownMs);
         break;
 
@@ -453,6 +472,10 @@ const hud = createHudController({
   onRoomConfig: (cfg) => {
     network.sendJson({ type: 'set_room_config', ...cfg });
   },
+  onRerollMap: () => {
+    audio.unlock();
+    network.sendJson({ type: 'reroll_map' });
+  },
   onToggleReady: () => {
     isReady = !isReady;
     network.sendJson({ type: 'set_ready', ready: isReady });
@@ -486,6 +509,7 @@ const hud = createHudController({
     enableGyroscope(true);
   }
 });
+hud.updateTrackZones(track.zones);
 
 function startLocalRaceView(roster, countdownMs) {
   clearRaceMeshes();

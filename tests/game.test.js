@@ -535,4 +535,48 @@ test('Analog gyro steering, swipe throttle scaling, and merged Trick Energy+Gaug
   assert.ok(rTrick.gauge > 10, `Expected merged Trick to gain gauge, got ${rTrick.gauge}`);
 });
 
+test('Seeded random map generation, vertical skyscraper climb, and jump-required elevated decks', () => {
+  const trackA = createTrack(101);
+  const trackB = createTrack(20202);
 
+  // Distinct seeds generate distinct splines and randomized 10-theme zone lineups
+  assert.equal(trackA.frames.length, 1401);
+  assert.equal(trackB.frames.length, 1401);
+  assert.notEqual(trackA.mapName, trackB.mapName);
+  assert.ok(
+    Math.abs(trackA.frames[350].pos.x - trackB.frames[350].pos.x) > 5 ||
+      Math.abs(trackA.frames[350].pos.y - trackB.frames[350].pos.y) > 2,
+    'Expected distinct 3D geometry across different map seeds'
+  );
+
+  // Right-handed basis det=+1 preserved across randomized track
+  for (let i = 0; i < trackB.frames.length; i += 25) {
+    const f = trackB.frames[i];
+    const dot =
+      (f.R.y * f.U.z - f.R.z * f.U.y) * -f.T.x +
+      (f.R.z * f.U.x - f.R.x * f.U.z) * -f.T.y +
+      (f.R.x * f.U.y - f.R.y * f.U.x) * -f.T.z;
+    assert.ok(dot > 0.999, `Right-handed basis failed at frame ${i}`);
+  }
+
+  // Vertical skyscraper wall-climb propels rider onto connected +12m skybridge
+  const climbWall = trackA.walls.find((w) => w.isVerticalClimb);
+  assert.ok(climbWall, 'Expected a vertical skyscraper climb wall');
+  const climber = createRacerState(0, { road: 'fang', spec: 'balanced' });
+  climber.s = climbWall.sStart + 2;
+  climber.vs = 46;
+  climber.y = 0;
+  const fWall = trackA.sampleTrack(climber.s);
+  climber.x = climbWall.side * (fWall.halfWidth - 0.1);
+  const climbMask = INPUT_FWD | (climbWall.side > 0 ? INPUT_RIGHT : 1 << 2);
+  stepN(climber, 80, climbMask, trackA, makeWorld([climber]));
+  assert.ok(climber.y >= 11.5, `Expected vertical climb to reach >= 11.5m skybridge, got ${climber.y}`);
+
+  // Jump-required elevated decks support riders who jump up onto them while ground riders stay underneath at y=0
+  const jumpDeck = trackA.elevatedDecks.find((d) => d.kind === 'container_deck' || d.kind === 'upper_flyover');
+  assert.ok(jumpDeck, 'Expected jump/flyover elevated deck');
+  const midS = (jumpDeck.sStart + jumpDeck.sEnd) * 0.5;
+  const midX = (jumpDeck.xMin + jumpDeck.xMax) * 0.5;
+  assert.equal(trackA.getFloorY(midS, midX, 0), 0, 'Ground rider should stay on lower level below deck');
+  assert.ok(trackA.getFloorY(midS, midX, jumpDeck.height + 0.1) > 3.0, 'Upper rider should be supported on elevated deck');
+});

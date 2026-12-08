@@ -137,6 +137,14 @@
               </label>
             </div>
 
+            <div class="room-map-bar">
+              <div class="room-map-info">
+                <span class="room-map-tag">RANDOM STAGE</span>
+                <strong id="room-map-name">生成賽道中...</strong>
+              </div>
+              <button id="btn-reroll-map" class="mini-btn" type="button">🎲 隨機換圖</button>
+            </div>
+
             <div id="room-roster" class="roster-grid"></div>
 
             <div class="room-footer-actions">
@@ -166,10 +174,10 @@
 
         <div class="hud-progress-wrap">
           <div id="hud-progress-track" class="progress-bar">
-            <div class="zone-ticks">
-              <span>屋頂</span>
-              <span>停車場</span>
-              <span>管線吊臂</span>
+            <div id="hud-zone-ticks" class="zone-ticks">
+              <span>區段 1</span>
+              <span>區段 2</span>
+              <span>區段 3</span>
               <span class="fire-tick">FIRE!</span>
             </div>
             <div id="hud-pips" class="pips-layer"></div>

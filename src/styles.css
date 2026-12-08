@@ -553,6 +553,40 @@ select:focus {
   letter-spacing: 0.14em;
 }
 
+.room-map-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--paper-alt);
+  border: 2px solid var(--ink);
+  padding: 6px 8px;
+}
+
+.room-map-info {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.room-map-tag {
+  font-family: var(--font-tech);
+  font-size: 10px;
+  font-weight: 700;
+  color: #555;
+  letter-spacing: 0.08em;
+}
+
+.room-map-info strong {
+  font-size: 12px;
+  font-weight: 900;
+  color: var(--ink);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .roster-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);

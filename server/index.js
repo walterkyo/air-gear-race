@@ -355,6 +355,12 @@ export function createAppServer(options = {}) {
           break;
         }
 
+        case 'reroll_map': {
+          const room = client.roomCode ? rooms.get(client.roomCode) : null;
+          if (room) room.rerollMap(client.id);
+          break;
+        }
+
         case 'rematch': {
           const room = client.roomCode ? rooms.get(client.roomCode) : null;
           if (room) room.rematch(client.id);

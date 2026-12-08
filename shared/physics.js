@@ -304,7 +304,7 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
 
   const frame = track.sampleTrack(racer.s, _frameScratch);
   const rampSurf = track.getRampSurface(racer.s, racer.x);
-  const baseFloorY = track.getFloorY(racer.s, racer.x);
+  const baseFloorY = track.getFloorY(racer.s, racer.x, racer.y);
   const floorY = Math.max(baseFloorY, rampSurf ? rampSurf.y : -99);
   const inLowerGapDeck = baseFloorY < -0.5 && racer.y <= baseFloorY + 0.6;
 
@@ -342,7 +342,7 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
   let isGrounded = false;
   let wasAirborne = racer.wallId < 0 && racer.railId < 0 && racer.y > floorY + 0.12;
 
-  // --- 1. WALL-RIDE MODE ---
+  // --- 1. WALL-RIDE & VERTICAL SKYSCRAPER CLIMB MODE ---
   if (racer.wallId >= 0) {
     const wall = track.walls[racer.wallId];
     if (!wall || racer.s < wall.sStart || racer.s > wall.sEnd || racer.vs < 18) {
@@ -357,23 +357,47 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
       racer.energy = Math.min(100, racer.energy + 10 * dt);
       racer.trickScore += Math.round(75 * dt);
 
-      // Steering toward wall climbs; neutral holds softly; steering off or jumping detaches
       const pushingIntoWall = (wall.side < 0 && steerLeft) || (wall.side > 0 && steerRight);
       const pullingOffWall = (wall.side < 0 && steerRight) || (wall.side > 0 && steerLeft);
 
-      if (pushingIntoWall) {
-        racer.vy = Math.min(9.5, racer.vy + 16 * dt);
+      if (wall.isVerticalClimb) {
+        if (fwd || pushingIntoWall) {
+          racer.vy = Math.min(18.5, racer.vy + 28 * dt);
+          racer.vs = Math.min(topSpeed + 12, racer.vs + 15 * dt);
+        } else {
+          racer.vy -= 7.5 * dt;
+        }
+        racer.y += racer.vy * dt;
+        const climbTop = wall.climbTopY || 12.0;
+        if (racer.y >= climbTop - 0.35) {
+          racer.wallId = -1;
+          racer.wallSide = 0;
+          racer.y = climbTop + 0.3;
+          racer.vy = 4.5;
+          racer.vx = -wall.side * 2.5;
+          racer.vs += 6.5;
+          racer.boostPulseTimer = Math.max(racer.boostPulseTimer, 0.9);
+          racer.combo += 1;
+          racer.trickScore += 160;
+          racer.gauge = Math.min(100, racer.gauge + 15 * spec.trickGaugeMul);
+          isWallRiding = false;
+          world.events.push({ type: EVENT.TRICK, slot: racer.slot, data: TRICK_TYPE.SPIN_360 });
+        }
       } else {
-        racer.vy -= 7.5 * dt;
+        if (pushingIntoWall) {
+          racer.vy = Math.min(9.5, racer.vy + 16 * dt);
+        } else {
+          racer.vy -= 7.5 * dt;
+        }
+
+        racer.y += racer.vy * dt;
+        if (racer.y > wall.maxHeight) {
+          racer.y = wall.maxHeight;
+          racer.vy = Math.min(0, racer.vy);
+        }
       }
 
-      racer.y += racer.vy * dt;
-      if (racer.y > wall.maxHeight) {
-        racer.y = wall.maxHeight;
-        racer.vy = Math.min(0, racer.vy);
-      }
-
-      if (racer.jumpBuffer > 0) {
+      if (isWallRiding && racer.jumpBuffer > 0) {
         // Wall-Jump!
         racer.jumpBuffer = 0;
         racer.vx = -wall.side * 16.5;
@@ -386,12 +410,12 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
         racer.gauge = Math.min(100, racer.gauge + 10 * spec.trickGaugeMul);
         isWallRiding = false;
         world.events.push({ type: EVENT.TRICK, slot: racer.slot, data: TRICK_TYPE.SPIN_360 });
-      } else if (pullingOffWall && racer.vs > 22) {
+      } else if (isWallRiding && pullingOffWall && racer.vs > 22) {
         racer.vx = -wall.side * 9.5;
         racer.wallId = -1;
         racer.wallSide = 0;
         isWallRiding = false;
-      } else if (racer.y <= 0.15) {
+      } else if (isWallRiding && racer.y <= 0.15) {
         racer.y = 0;
         racer.vy = 0;
         racer.wallId = -1;
@@ -470,10 +494,11 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
     if (Math.abs(racer.x) >= edgeLimit) {
       const side = racer.x < 0 ? -1 : 1;
       let matchedWall = null;
-      if (racer.vs >= 24 && racer.y >= 0.15) {
+      if (racer.vs >= 24) {
         for (let i = 0; i < track.walls.length; i++) {
           const w = track.walls[i];
-          if (w.side === side && racer.s >= w.sStart && racer.s <= w.sEnd) {
+          const minY = w.isVerticalClimb ? -0.1 : 0.15;
+          if (w.side === side && racer.s >= w.sStart && racer.s <= w.sEnd && racer.y >= minY) {
             matchedWall = w;
             break;
           }
@@ -484,7 +509,7 @@ export function stepRacer(racer, inputMask, prevInputMask, dt, track, world, ana
         racer.wallSide = side;
         racer.x = side * edgeLimit;
         racer.vx = 0;
-        racer.vy = Math.max(racer.vy, 7.2);
+        racer.vy = Math.max(racer.vy, matchedWall.isVerticalClimb ? 10.5 : 7.2);
         racer.y = Math.max(racer.y, 0.45);
         racer.airPeakY = 0;
         isWallRiding = true;

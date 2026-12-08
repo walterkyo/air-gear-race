@@ -401,8 +401,10 @@ export function createSkaterMesh(options = {}) {
 
       if (flags & STATE_WALL_L) {
         leanZ = -1.31; // ~75° tilt: feet on left wall, head inward (+X)
+        if ((state.vy || 0) > 8) pitchX = 0.72;
       } else if (flags & STATE_WALL_R) {
         leanZ = 1.31; // ~75° tilt: feet on right wall, head inward (-X)
+        if ((state.vy || 0) > 8) pitchX = 0.72;
       } else if (grinding) {
         yawY = Math.PI * 0.42;
         leanZ = Math.sin(timeSec * 14) * 0.08;
@@ -479,8 +481,10 @@ export function createSkaterMesh(options = {}) {
 
     if (flags & STATE_WALL_L) {
       leanZ = -1.32; // feet on left wall, head inward (+X)
+      if ((state.vy || 0) > 8) pitchX = 0.72;
     } else if (flags & STATE_WALL_R) {
       leanZ = 1.32; // feet on right wall, head inward (-X)
+      if ((state.vy || 0) > 8) pitchX = 0.72;
     } else if (grinding) {
       yawY = Math.PI * 0.42; // sideways stance on rail
       leanZ = Math.sin(timeSec * 14) * 0.08;

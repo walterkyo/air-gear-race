@@ -1,7 +1,18 @@
-import { TRACK_LENGTH, ZONES } from './constants.js';
+import { SCENE_THEME_POOL, SCENE_THEMES, TRACK_LENGTH } from './constants.js';
 
 const STEP_M = 2;
 const FRAME_COUNT = TRACK_LENGTH / STEP_M + 1; // 1401 frames (0..2800m every 2m)
+
+export function mulberry32(seed) {
+  let a = (seed >>> 0) || 1;
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
 
 function vec3(x, y, z) {
   return { x, y, z };
@@ -17,10 +28,6 @@ function sub3(a, b) {
 
 function scale3(a, s) {
   return { x: a.x * s, y: a.y * s, z: a.z * s };
-}
-
-function dot3(a, b) {
-  return a.x * b.x + a.y * b.y + a.z * b.z;
 }
 
 function cross3(a, b) {
@@ -49,7 +56,6 @@ function smoothstep(edge0, edge1, x) {
   return t * t * (3 - 2 * t);
 }
 
-// Catmull-Rom centripetal/uniform evaluator on control points
 function evalCatmullRom(pts, t) {
   const n = pts.length;
   const scaled = Math.max(0, Math.min(n - 1, t * (n - 1)));
@@ -65,61 +71,114 @@ function evalCatmullRom(pts, t) {
   const u3 = u2 * u;
 
   return {
-    x: 0.5 * ((2 * p1.x) + (-p0.x + p2.x) * u + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3),
-    y: 0.5 * ((2 * p1.y) + (-p0.y + p2.y) * u + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3),
-    z: 0.5 * ((2 * p1.z) + (-p0.z + p2.z) * u + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * u2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * u3)
+    x: 0.5 * (2 * p1.x + (-p0.x + p2.x) * u + (2 * p0.x - 5 * p1.x + 4 * p2.x - p3.x) * u2 + (-p0.x + 3 * p1.x - 3 * p2.x + p3.x) * u3),
+    y: 0.5 * (2 * p1.y + (-p0.y + p2.y) * u + (2 * p0.y - 5 * p1.y + 4 * p2.y - p3.y) * u2 + (-p0.y + 3 * p1.y - 3 * p2.y + p3.y) * u3),
+    z: 0.5 * (2 * p1.z + (-p0.z + p2.z) * u + (2 * p0.z - 5 * p1.z + 4 * p2.z - p3.z) * u2 + (-p0.z + 3 * p1.z - 3 * p2.z + p3.z) * u3)
   };
 }
 
-// Hand-tuned 3D control points spanning X, Y, and Z like iconic Air Gear manga battlegrounds:
-// Zone 0: 東雲東中屋頂區 (+Z/-Z -> sharp +X rooftop slalom -> dive entry)
-// Zone 1: 舊都心立體停車場・地下暴風水道 (Full 360-degree descending helix reversing T.z -> +Z -> -Z)
-// Zone 2: 巨型管線與鋼鐵吊臂 (Sweeping cross-city diagonal X-Z climb over cables & pipes)
-// Zone 3: 特洛伊木馬高塔 (Steep 3D spiral ascent wrapping around the central Trojan Tower monolith)
-const RAW_CONTROL_POINTS = [
-  // Zone 0: 東雲東中屋頂區 (0..700m)
-  vec3(0, 84, 0),
-  vec3(0, 86, -85),
-  vec3(38, 102, -165),
-  vec3(120, 114, -210),
-  vec3(220, 100, -210),
-  vec3(305, 86, -180),
-  vec3(340, 76, -265),
-  vec3(295, 74, -370),
-  vec3(230, 72, -495),
+function pickZonesForSeed(rng) {
+  const pool = [...SCENE_THEME_POOL];
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    const tmp = pool[i];
+    pool[i] = pool[j];
+    pool[j] = tmp;
+  }
+  const selectedIds = [pool[0], pool[1], pool[2], 'tropaeum'];
+  const bounds = [
+    [0, 700],
+    [700, 1450],
+    [1450, 2150],
+    [2150, TRACK_LENGTH]
+  ];
+  return selectedIds.map((themeId, index) => {
+    const t = SCENE_THEMES[themeId];
+    return {
+      index,
+      themeId,
+      sStart: bounds[index][0],
+      sEnd: bounds[index][1],
+      name: t.name,
+      shortName: t.shortName,
+      enName: t.enName,
+      roadColor: t.roadColor,
+      curbColor: t.curbColor,
+      accentColor: t.accentColor,
+      skyTop: t.skyTop,
+      skyBottom: t.skyBottom,
+      wallStyle: t.wallStyle
+    };
+  });
+}
 
-  // Zone 1: 舊都心立體停車場 360° 螺旋下潛 + 暴風水道 (700..1450m)
-  vec3(205, 68, -620),
-  vec3(171, 59, -701),
-  vec3(90, 49, -735),
-  vec3(9, 39, -701),
-  vec3(-25, 30, -620),
-  vec3(9, 22, -539),
-  vec3(90, 16, -505),
-  vec3(171, 14, -539),
-  vec3(255, 16, -635),
+function buildSeededControlPoints(rng) {
+  const dir = rng() < 0.5 ? 1 : -1;
+  const xAmp = 0.88 + rng() * 0.28;
+  const yAmp = 0.9 + rng() * 0.22;
+  const helixTurn = 1;
+  const towerTurn = 1;
+  const j = (range) => (rng() - 0.5) * range;
 
-  // Zone 2: 巨型管線與鋼鐵吊臂高空橫跨 (1450..2150m)
-  vec3(285, 24, -755),
-  vec3(250, 42, -880),
-  vec3(135, 64, -975),
-  vec3(-25, 86, -1045),
-  vec3(-180, 104, -1120),
-  vec3(-275, 118, -1230),
+  // Center coordinates for Zone 1 360° helix and Zone 3 TROPAEUM spiral ascent
+  const hCx = dir * 95 * xAmp;
+  const hCz = -620;
+  const hRad = 112 + rng() * 14;
 
-  // Zone 3: 特洛伊木馬高塔 3D 螺旋登頂 // FIRE~~~! (2150..2800m)
-  vec3(-275, 134, -1390),
-  vec3(-238, 152, -1478),
-  vec3(-150, 170, -1515),
-  vec3(-62, 188, -1478),
-  vec3(-25, 206, -1390),
-  vec3(-62, 224, -1302),
-  vec3(-150, 238, -1265),
-  vec3(-235, 248, -1290)
-];
+  const tCx = dir * -140 * xAmp;
+  const tCz = -1395;
+  const tRad = 122 + rng() * 14;
+
+  const pts = [
+    // Zone 0: Opening straight + sweeping X/Y/Z slalom
+    vec3(0, 86, 0),
+    vec3(0, 88, -88),
+    vec3(dir * 42 * xAmp + j(16), 88 + 16 * yAmp, -168),
+    vec3(dir * 128 * xAmp + j(20), 88 + 26 * yAmp, -212 + j(16)),
+    vec3(dir * 230 * xAmp + j(20), 88 + 12 * yAmp, -210 + j(18)),
+    vec3(dir * 308 * xAmp + j(18), 88 - 2 * yAmp, -182 + j(16)),
+    vec3(dir * 342 * xAmp + j(16), 80 - 4 * yAmp, -268),
+    vec3(dir * 295 * xAmp + j(18), 76, -372),
+    vec3(dir * 228 * xAmp + j(14), 72, -495),
+
+    // Zone 1: Full 360° descending sky-helix (guarantees T.z reverses smoothly)
+    vec3(hCx + dir * hRad, 68, hCz),
+    vec3(hCx + dir * hRad * 0.707, 58, hCz - helixTurn * hRad * 0.707),
+    vec3(hCx, 48, hCz - helixTurn * hRad),
+    vec3(hCx - dir * hRad * 0.707, 38, hCz - helixTurn * hRad * 0.707),
+    vec3(hCx - dir * hRad, 29, hCz),
+    vec3(hCx - dir * hRad * 0.707, 21, hCz + helixTurn * hRad * 0.707),
+    vec3(hCx, 15, hCz + helixTurn * hRad),
+    vec3(hCx + dir * hRad * 0.707, 14, hCz + helixTurn * hRad * 0.707),
+    vec3(dir * (245 + j(24)) * xAmp, 16, -645),
+
+    // Zone 2: Cross-city diagonal climb with S-wave variation
+    vec3(dir * (280 + j(22)) * xAmp, 25, -760),
+    vec3(dir * (240 + j(28)) * xAmp, 43, -885),
+    vec3(dir * (120 + j(30)) * xAmp, 64 + j(8), -980),
+    vec3(dir * (-30 + j(35)) * xAmp, 86 + j(8), -1050),
+    vec3(dir * (-180 + j(28)) * xAmp, 104 + j(8), -1125),
+    vec3(dir * (-268 + j(18)) * xAmp, 120, -1235),
+
+    // Zone 3: Grand Finale TROPAEUM 3D spiral summit
+    vec3(tCx - dir * tRad, 136, tCz),
+    vec3(tCx - dir * tRad * 0.707, 154, tCz - towerTurn * tRad * 0.707),
+    vec3(tCx, 172, tCz - towerTurn * tRad),
+    vec3(tCx + dir * tRad * 0.707, 190, tCz - towerTurn * tRad * 0.707),
+    vec3(tCx + dir * tRad, 208, tCz),
+    vec3(tCx + dir * tRad * 0.707, 226, tCz + towerTurn * tRad * 0.707),
+    vec3(tCx, 240, tCz + towerTurn * tRad),
+    vec3(tCx - dir * 82, 250, tCz + towerTurn * 100)
+  ];
+
+  return {
+    pts,
+    dir,
+    trojanCenter: { x: tCx, z: tCz, topY: 274 }
+  };
+}
 
 function computeBankAngle(s, framesPos, idx) {
-  // Centrifugal banking proportional to horizontal curvature (up to ±0.50 rad on 360° spiral turns)
   const i0 = Math.max(0, idx - 6);
   const i1 = Math.min(framesPos.length - 1, idx + 6);
   const p0 = framesPos[i0];
@@ -128,8 +187,7 @@ function computeBankAngle(s, framesPos, idx) {
   const v1 = norm3(sub3(pm, p0));
   const v2 = norm3(sub3(p1, pm));
   const turnCrossY = v1.z * v2.x - v1.x * v2.z;
-  let bank = Math.max(-0.50, Math.min(0.50, turnCrossY * 2.6));
-  // Flatten start grid and finish summit arch cleanly
+  let bank = Math.max(-0.5, Math.min(0.5, turnCrossY * 2.6));
   bank *= smoothstep(10, 80, s) * (1 - smoothstep(TRACK_LENGTH - 120, TRACK_LENGTH - 20, s));
   return bank;
 }
@@ -138,34 +196,40 @@ function computeHalfWidth(s) {
   if (s < 160) return lerp(11.5, 9.6, smoothstep(40, 160, s));
   if (s < 700) return 9.6;
   if (s < 1450) return lerp(9.6, 11.2, Math.sin(((s - 700) / 750) * Math.PI));
-  if (s < 2150) return lerp(9.6, 8.4, Math.sin(((s - 1450) / 700) * Math.PI));
+  if (s < 2150) return lerp(9.6, 8.6, Math.sin(((s - 1450) / 700) * Math.PI));
   return lerp(8.8, 10.4, smoothstep(2150, 2800, s));
 }
 
-function getZoneIndex(s) {
-  for (let i = 0; i < ZONES.length; i++) {
-    if (s <= ZONES[i].sEnd) return i;
+function getZoneIndex(s, zones) {
+  for (let i = 0; i < zones.length; i++) {
+    if (s <= zones[i].sEnd) return i;
   }
-  return ZONES.length - 1;
+  return zones.length - 1;
 }
 
-export function createTrack() {
+export function createTrack(seed = 1) {
+  const numericSeed = Math.max(1, (Number(seed) || 1) >>> 0);
+  const rng = mulberry32(numericSeed);
+  const zones = pickZonesForSeed(rng);
+  const mapName = `${zones[0].shortName} × ${zones[1].shortName} × ${zones[2].shortName}`;
+
   // 1. High-density raw curve evaluation
+  const { pts: controlPts, trojanCenter } = buildSeededControlPoints(rng);
   const RAW_SAMPLES = 4000;
   const rawPts = new Array(RAW_SAMPLES + 1);
   const cumLen = new Float64Array(RAW_SAMPLES + 1);
-  rawPts[0] = evalCatmullRom(RAW_CONTROL_POINTS, 0);
+  rawPts[0] = evalCatmullRom(controlPts, 0);
   cumLen[0] = 0;
 
   for (let i = 1; i <= RAW_SAMPLES; i++) {
-    rawPts[i] = evalCatmullRom(RAW_CONTROL_POINTS, i / RAW_SAMPLES);
+    rawPts[i] = evalCatmullRom(controlPts, i / RAW_SAMPLES);
     cumLen[i] = cumLen[i - 1] + len3(sub3(rawPts[i], rawPts[i - 1]));
   }
 
   const totalRawLength = cumLen[RAW_SAMPLES];
   const worldScale = TRACK_LENGTH / totalRawLength;
 
-  // 2. Resample uniformly every STEP_M (2m) so 1 unit of s === 1m in world space
+  // 2. Resample uniformly every STEP_M (2m)
   const positions = new Array(FRAME_COUNT);
   let rawCursor = 0;
   for (let i = 0; i < FRAME_COUNT; i++) {
@@ -214,99 +278,283 @@ export function createTrack() {
       U,
       bank,
       halfWidth: computeHalfWidth(s),
-      zoneIndex: getZoneIndex(s)
+      zoneIndex: getZoneIndex(s, zones)
     };
   }
 
-  // 4. Track Gameplay Features (ordered along s)
+  // 4. Procedural Multi-Route Gameplay Features along 0..2800m
   const gaps = [
-    { id: 0, sStart: 258, sEnd: 294, dropY: -5.5 },
-    { id: 1, sStart: 562, sEnd: 598, dropY: -5.5 },
-    { id: 2, sStart: 1620, sEnd: 1662, dropY: -6.0 },
-    { id: 3, sStart: 2350, sEnd: 2392, dropY: -5.5 }
+    { id: 0, sStart: 262, sEnd: 298, dropY: -5.5, kind: 'catch_deck' },
+    { id: 1, sStart: 560 + Math.round(rng() * 14), sEnd: 598 + Math.round(rng() * 14), dropY: -5.8, kind: 'split_bridge' },
+    { id: 2, sStart: 1230 + Math.round(rng() * 20), sEnd: 1270 + Math.round(rng() * 20), dropY: -6.0, kind: 'split_bridge' },
+    { id: 3, sStart: 1620 + Math.round(rng() * 18), sEnd: 1662 + Math.round(rng() * 18), dropY: -6.0, kind: 'catch_deck' },
+    { id: 4, sStart: 2345 + Math.round(rng() * 16), sEnd: 2388 + Math.round(rng() * 16), dropY: -5.8, kind: 'split_bridge' }
   ];
 
+  // Opening guaranteed features (aligned with unit tests) + seeded LED Ramps, Walls, Rails, Elevated Decks, Glass/Fences, Wind Tunnels
   const ramps = [
-    { id: 0, sStart: 120, sEnd: 136, xMin: -4.5, xMax: 4.5, height: 2.4, launchVy: 16.0, launchVs: 4.5 },
-    { id: 1, sStart: 240, sEnd: 257, xMin: -7.5, xMax: 7.5, height: 3.3, launchVy: 19.0, launchVs: 6.5 },
-    { id: 2, sStart: 420, sEnd: 436, xMin: -3.5, xMax: 4.0, height: 2.8, launchVy: 17.5, launchVs: 5.0 },
-    { id: 3, sStart: 542, sEnd: 561, xMin: -7.5, xMax: 7.5, height: 3.4, launchVy: 19.5, launchVs: 7.0 },
-    { id: 4, sStart: 780, sEnd: 796, xMin: -5.0, xMax: 5.0, height: 2.6, launchVy: 16.8, launchVs: 5.5 },
-    { id: 5, sStart: 965, sEnd: 982, xMin: -2.0, xMax: 6.5, height: 3.0, launchVy: 18.0, launchVs: 6.0 },
-    { id: 6, sStart: 1180, sEnd: 1196, xMin: -6.5, xMax: 2.5, height: 2.9, launchVy: 17.8, launchVs: 6.0 },
-    { id: 7, sStart: 1385, sEnd: 1403, xMin: -5.5, xMax: 5.5, height: 3.4, launchVy: 20.0, launchVs: 7.2 },
-    { id: 8, sStart: 1500, sEnd: 1517, xMin: -4.5, xMax: 4.5, height: 2.8, launchVy: 18.5, launchVs: 6.0 },
-    { id: 9, sStart: 1600, sEnd: 1619, xMin: -7.0, xMax: 7.0, height: 3.6, launchVy: 20.5, launchVs: 7.5 },
-    { id: 10, sStart: 1785, sEnd: 1802, xMin: -4.0, xMax: 4.0, height: 3.1, launchVy: 18.6, launchVs: 6.5 },
-    { id: 11, sStart: 1960, sEnd: 1978, xMin: -5.5, xMax: 5.5, height: 3.2, launchVy: 19.2, launchVs: 6.8 },
-    { id: 12, sStart: 2155, sEnd: 2173, xMin: -6.5, xMax: 6.5, height: 3.5, launchVy: 20.0, launchVs: 7.5 },
-    { id: 13, sStart: 2330, sEnd: 2349, xMin: -7.5, xMax: 7.5, height: 3.6, launchVy: 21.0, launchVs: 7.5 },
-    { id: 14, sStart: 2540, sEnd: 2558, xMin: -5.5, xMax: 5.5, height: 3.3, launchVy: 20.2, launchVs: 7.0 },
-    { id: 15, sStart: 2665, sEnd: 2682, xMin: -4.5, xMax: 4.5, height: 3.0, launchVy: 18.5, launchVs: 6.5 }
+    { id: 0, sStart: 118, sEnd: 134, xMin: -4.5, xMax: 4.5, height: 2.5, launchVy: 16.5, launchVs: 4.8 },
+    { id: 1, sStart: 242, sEnd: 260, xMin: -7.5, xMax: 7.5, height: 3.3, launchVy: 19.2, launchVs: 6.5 }
   ];
 
+  const elevatedDecks = [];
   const walls = [
-    { id: 0, sStart: 160, sEnd: 235, side: 1, maxHeight: 12, style: 'billboard' },
-    { id: 1, sStart: 325, sEnd: 410, side: -1, maxHeight: 13, style: 'billboard' },
-    { id: 2, sStart: 480, sEnd: 540, side: 1, maxHeight: 12, style: 'glass_facade' },
-    { id: 3, sStart: 620, sEnd: 695, side: -1, maxHeight: 12, style: 'billboard' },
-    { id: 4, sStart: 720, sEnd: 850, side: -1, maxHeight: 14, style: 'parking' },
-    { id: 5, sStart: 870, sEnd: 1020, side: 1, maxHeight: 15, style: 'parking' },
-    { id: 6, sStart: 1050, sEnd: 1175, side: -1, maxHeight: 14, style: 'parking' },
-    { id: 7, sStart: 1220, sEnd: 1365, side: 1, maxHeight: 13, style: 'glass_facade' },
-    { id: 8, sStart: 1480, sEnd: 1590, side: -1, maxHeight: 14, style: 'tower' },
-    { id: 9, sStart: 1685, sEnd: 1780, side: 1, maxHeight: 14, style: 'tower' },
-    { id: 10, sStart: 1840, sEnd: 1955, side: -1, maxHeight: 15, style: 'glass_facade' },
-    { id: 11, sStart: 2010, sEnd: 2130, side: 1, maxHeight: 14, style: 'tower' },
-    { id: 12, sStart: 2210, sEnd: 2320, side: -1, maxHeight: 16, style: 'tower' },
-    { id: 13, sStart: 2415, sEnd: 2530, side: 1, maxHeight: 16, style: 'glass_facade' },
-    { id: 14, sStart: 2575, sEnd: 2660, side: -1, maxHeight: 15, style: 'tower' },
-    { id: 15, sStart: 2690, sEnd: 2770, side: 1, maxHeight: 15, style: 'billboard' }
+    { id: 0, sStart: 160, sEnd: 235, side: 1, maxHeight: 13, style: zones[0].wallStyle, isVerticalClimb: false, climbTopY: 12 }
   ];
-
   const rails = [
-    { id: 0, sStart: 135, sEnd: 215, xStart: 0.0, xEnd: 3.5, yStart: 2.8, yEnd: 3.0, kind: 'rail' },
-    { id: 1, sStart: 262, sEnd: 330, xStart: -5.0, xEnd: -4.2, yStart: 4.2, yEnd: 3.0, kind: 'rail' },
-    { id: 2, sStart: 438, sEnd: 515, xStart: 2.2, xEnd: -2.2, yStart: 4.0, yEnd: 3.4, kind: 'rail' },
-    { id: 3, sStart: 605, sEnd: 685, xStart: -5.5, xEnd: -5.5, yStart: 2.6, yEnd: 3.2, kind: 'pipe' },
-    { id: 4, sStart: 798, sEnd: 885, xStart: 4.0, xEnd: 5.5, yStart: 3.8, yEnd: 3.4, kind: 'rail' },
-    { id: 5, sStart: 984, sEnd: 1085, xStart: 3.5, xEnd: -2.0, yStart: 4.6, yEnd: 3.8, kind: 'pipe' },
-    { id: 6, sStart: 1198, sEnd: 1295, xStart: -4.2, xEnd: 1.5, yStart: 4.2, yEnd: 3.2, kind: 'rail' },
-    { id: 7, sStart: 1310, sEnd: 1395, xStart: 4.2, xEnd: 0.0, yStart: 3.4, yEnd: 4.5, kind: 'pipe' },
-    { id: 8, sStart: 1405, sEnd: 1515, xStart: 0.0, xEnd: -4.5, yStart: 5.2, yEnd: 5.8, kind: 'pipe' },
-    { id: 9, sStart: 1525, sEnd: 1615, xStart: 5.2, xEnd: 4.0, yStart: 4.2, yEnd: 5.0, kind: 'crane' },
-    { id: 10, sStart: 1622, sEnd: 1715, xStart: -3.2, xEnd: 0.5, yStart: 5.6, yEnd: 5.0, kind: 'pipe' },
-    { id: 11, sStart: 1804, sEnd: 1905, xStart: 0.0, xEnd: 4.8, yStart: 5.8, yEnd: 4.8, kind: 'crane' },
-    { id: 12, sStart: 1980, sEnd: 2075, xStart: -4.5, xEnd: -1.5, yStart: 4.8, yEnd: 4.2, kind: 'pipe' },
-    { id: 13, sStart: 2090, sEnd: 2170, xStart: 2.0, xEnd: 3.5, yStart: 4.0, yEnd: 5.2, kind: 'crane' },
-    { id: 14, sStart: 2175, sEnd: 2275, xStart: 2.5, xEnd: -2.5, yStart: 5.6, yEnd: 4.6, kind: 'crane' },
-    { id: 15, sStart: 2352, sEnd: 2445, xStart: -4.8, xEnd: 2.8, yStart: 6.0, yEnd: 4.6, kind: 'rail' },
-    { id: 16, sStart: 2465, sEnd: 2555, xStart: 5.2, xEnd: 5.2, yStart: 3.5, yEnd: 4.2, kind: 'pipe' },
-    { id: 17, sStart: 2560, sEnd: 2655, xStart: 0.0, xEnd: 0.0, yStart: 5.2, yEnd: 4.0, kind: 'crane' },
-    { id: 18, sStart: 2684, sEnd: 2765, xStart: -3.8, xEnd: 3.8, yStart: 4.8, yEnd: 3.5, kind: 'rail' }
+    { id: 0, sStart: 135, sEnd: 215, xStart: 0.0, xEnd: 3.5, yStart: 2.8, yEnd: 3.0, kind: 'rail' }
   ];
-
-  // 8 destructible glass curtain walls (id 0..7 fits into u32 bitmask)
   const glassWalls = [
-    { id: 0, s: 315, xMin: -4.2, xMax: 4.2, yMin: 0, yMax: 5.5 },
-    { id: 1, s: 645, xMin: -5.5, xMax: 5.5, yMin: 0, yMax: 5.5 },
-    { id: 2, s: 940, xMin: -6.5, xMax: 6.5, yMin: 0, yMax: 6.0 },
-    { id: 3, s: 1335, xMin: -6.0, xMax: 6.0, yMin: 0, yMax: 6.0 },
-    { id: 4, s: 1740, xMin: -5.5, xMax: 5.5, yMin: 0, yMax: 6.0 },
-    { id: 5, s: 2110, xMin: -6.0, xMax: 6.0, yMin: 0, yMax: 6.5 },
-    { id: 6, s: 2450, xMin: -6.5, xMax: 6.5, yMin: 0, yMax: 6.5 },
-    { id: 7, s: 2625, xMin: -7.0, xMax: 7.0, yMin: 0, yMax: 7.0 }
+    { id: 0, s: 315, xMin: -4.2, xMax: 4.2, yMin: 0, yMax: 5.5, kind: zones[0].themeId === 'dock' || zones[0].themeId === 'alleys' ? 'fence' : 'glass' }
+  ];
+  const windTunnels = [
+    { id: 0, sStart: 360, sEnd: 415, x: 5.5, y: 4.2, radius: 3.6, boostVs: 22, liftVy: 6.0 }
+  ];
+  const modules = [];
+
+  // Per-zone multi-route builder:
+  // Each zone gets:
+  //   (A) Jump-reachable Container / HVAC Deck (height ~3.4m so normal jump or ramp reaches it)
+  //   (B) LED Ramp + Upper Flyover Deck (TRACK MODULE B at height ~5.4m)
+  //   (C) Vertical Skyscraper Wall-Climb (isVerticalClimb: true, climbTopY: 12.0) feeding into a +12m Skybridge (TRACK MODULE A) + Overhead Wind Tunnel
+  //   (D) Mid-air Skyscraper Grind Rails + Destructible Fence/Glass + Themed Environment Landmarks
+  const zoneSpecs = [
+    { sBase: 425, span: 250, jumpS: 410, flyS: 515, climbS: 445 },
+    { sBase: 740, span: 650, jumpS: 760, flyS: 950, climbS: 1090 },
+    { sBase: 1475, span: 640, jumpS: 1495, flyS: 1710, climbS: 1860 },
+    { sBase: 2170, span: 570, jumpS: 2195, flyS: 2425, climbS: 2535 }
   ];
 
-  const windTunnels = [
-    { id: 0, sStart: 360, sEnd: 415, x: 5.5, y: 4.2, radius: 3.6, boostVs: 22, liftVy: 6.0 },
-    { id: 1, sStart: 890, sEnd: 945, x: -5.5, y: 4.0, radius: 3.6, boostVs: 24, liftVy: 5.5 },
-    { id: 2, sStart: 1270, sEnd: 1330, x: 5.0, y: 4.4, radius: 3.8, boostVs: 25, liftVy: 6.2 },
-    { id: 3, sStart: 1690, sEnd: 1755, x: -4.5, y: 5.6, radius: 3.8, boostVs: 26, liftVy: 6.8 },
-    { id: 4, sStart: 2040, sEnd: 2105, x: 4.2, y: 5.2, radius: 3.8, boostVs: 26, liftVy: 6.5 },
-    { id: 5, sStart: 2260, sEnd: 2320, x: 0.0, y: 5.4, radius: 3.8, boostVs: 27, liftVy: 6.8 },
-    { id: 6, sStart: 2480, sEnd: 2540, x: -4.8, y: 5.5, radius: 4.0, boostVs: 28, liftVy: 7.0 }
-  ];
+  for (let zi = 0; zi < 4; zi++) {
+    const z = zones[zi];
+    const sp = zoneSpecs[zi];
+    const sideA = rng() < 0.5 ? -1 : 1;
+    const sideB = -sideA;
+
+    // 1. Jump-required low-tier elevated deck (Container / HVAC corridor at 3.35m)
+    const jStart = sp.jumpS + Math.round(rng() * 14);
+    const jSide = zi === 0 ? -1 : sideA;
+    const jXMin = jSide < 0 ? -7.2 : 1.2;
+    const jXMax = jSide < 0 ? -1.2 : 7.2;
+    elevatedDecks.push({
+      id: elevatedDecks.length,
+      sStart: jStart,
+      sEnd: jStart + 62,
+      xMin: jXMin,
+      xMax: jXMax,
+      height: 3.35,
+      kind: zi === 0 || z.themeId === 'dock' ? 'container_deck' : 'upper_flyover',
+      zoneIndex: zi
+    });
+    // Optional optional approach ramp on half of the container decks, other half requires pure jump!
+    if (zi % 2 === 1) {
+      ramps.push({
+        id: ramps.length,
+        sStart: jStart - 16,
+        sEnd: jStart - 1,
+        xMin: jXMin + 0.5,
+        xMax: jXMax - 0.5,
+        height: 2.9,
+        launchVy: 17.5,
+        launchVs: 5.5
+      });
+    }
+
+    // 2. Vertical Skyscraper Wall-Climb -> connected +12m Skybridge (TRACK MODULE A)
+    const cStart = sp.climbS + Math.round(rng() * 18);
+    const cEnd = cStart + 74;
+    const climbSide = zi === 0 ? 1 : sideB;
+    walls.push({
+      id: walls.length,
+      sStart: cStart,
+      sEnd: cEnd,
+      side: climbSide,
+      maxHeight: 14.0,
+      climbTopY: 12.0,
+      isVerticalClimb: true,
+      style: 'skyscraper_climb'
+    });
+    const skyStart = cStart + 18;
+    const skyEnd = cEnd + 74;
+    const skyXMin = climbSide > 0 ? -4.5 : -9.0;
+    const skyXMax = climbSide > 0 ? 9.0 : 4.5;
+    elevatedDecks.push({
+      id: elevatedDecks.length,
+      sStart: skyStart,
+      sEnd: skyEnd,
+      xMin: skyXMin,
+      xMax: skyXMax,
+      height: 12.0,
+      kind: 'skybridge',
+      zoneIndex: zi
+    });
+    // High-altitude Wind Tunnel above the Skybridge!
+    windTunnels.push({
+      id: windTunnels.length,
+      sStart: skyEnd - 35,
+      sEnd: skyEnd + 22,
+      x: climbSide * 2.2,
+      y: 14.2,
+      radius: 4.0,
+      boostVs: 26,
+      liftVy: 6.5
+    });
+
+    // 3. LED Launch Ramp (RAMP C) + Mid-Tier Flyover (TRACK MODULE B at 5.3m)
+    const fStart = sp.flyS + Math.round(rng() * 16);
+    const fXMin = sideA < 0 ? -6.8 : 0.4;
+    const fXMax = sideA < 0 ? -0.4 : 6.8;
+    ramps.push({
+      id: ramps.length,
+      sStart: fStart - 19,
+      sEnd: fStart - 1,
+      xMin: fXMin - 0.6,
+      xMax: fXMax + 0.6,
+      height: 3.4,
+      launchVy: 20.2,
+      launchVs: 7.2
+    });
+    elevatedDecks.push({
+      id: elevatedDecks.length,
+      sStart: fStart + 8,
+      sEnd: fStart + 84,
+      xMin: fXMin,
+      xMax: fXMax,
+      height: 5.3,
+      kind: 'upper_flyover',
+      zoneIndex: zi
+    });
+
+    // 4. Extra standard wall-ride walls, mid-air skyscraper rails, lower rails & wind tunnels
+    if (zi > 0) {
+      walls.push({
+        id: walls.length,
+        sStart: sp.sBase + 25,
+        sEnd: sp.sBase + 135,
+        side: sideA,
+        maxHeight: 13.5,
+        style: z.wallStyle,
+        isVerticalClimb: false,
+        climbTopY: 12.0
+      });
+    }
+
+    // Suspended GRIND RAIL along opposite side / bridge
+    const railBaseS = sp.sBase + 110 + Math.round(rng() * 30);
+    rails.push({
+      id: rails.length,
+      sStart: railBaseS,
+      sEnd: railBaseS + 95,
+      xStart: sideB * 4.4,
+      xEnd: sideA * 1.8,
+      yStart: 3.4 + rng() * 1.2,
+      yEnd: 4.0 + rng() * 1.0,
+      kind: zi === 2 ? 'crane' : zi === 1 ? 'pipe' : 'rail'
+    });
+    rails.push({
+      id: rails.length,
+      sStart: fStart + 20,
+      sEnd: fStart + 105,
+      xStart: -sideA * 4.5,
+      xEnd: -sideA * 2.2,
+      yStart: 4.5,
+      yEnd: 3.8,
+      kind: zi % 2 === 0 ? 'rail' : 'pipe'
+    });
+    // Skyscraper-to-skyscraper aerial cable rail near skybridge exit
+    rails.push({
+      id: rails.length,
+      sStart: skyEnd - 15,
+      sEnd: Math.min(TRACK_LENGTH - 35, skyEnd + 75),
+      xStart: climbSide * 3.8,
+      xEnd: 0,
+      yStart: 12.2,
+      yEnd: 6.2,
+      kind: 'crane'
+    });
+
+    // Extra launch ramps before gaps and final climb
+    const gapRampS = sp.sBase + sp.span - 85;
+    ramps.push({
+      id: ramps.length,
+      sStart: gapRampS,
+      sEnd: gapRampS + 17,
+      xMin: -5.5,
+      xMax: 5.5,
+      height: 3.2,
+      launchVy: 19.6,
+      launchVs: 6.8
+    });
+
+    // Lower wind tunnel for ground/mid racers
+    const wtS = sp.sBase + 210 + Math.round(rng() * 40);
+    windTunnels.push({
+      id: windTunnels.length,
+      sStart: wtS,
+      sEnd: wtS + 58,
+      x: (rng() - 0.5) * 8.0,
+      y: 4.4,
+      radius: 3.8,
+      boostVs: 25,
+      liftVy: 6.4
+    });
+
+    // Destructible glass / chain-link fences (fill remaining slots 1..7)
+    for (let gSlot = 0; gSlot < 2 && glassWalls.length < 8; gSlot++) {
+      const gs = sp.sBase + 165 + gSlot * 215 + Math.round(rng() * 25);
+      if (gs > TRACK_LENGTH - 90) continue;
+      glassWalls.push({
+        id: glassWalls.length,
+        s: gs,
+        xMin: -6.2,
+        xMax: 6.2,
+        yMin: 0,
+        yMax: 6.0,
+        kind: z.themeId === 'dock' || z.themeId === 'alleys' || z.themeId === 'amusement' ? 'fence' : 'glass'
+      });
+    }
+
+    // 5. Modular Architectural Setpieces matching Image_(39) & Image_(40)
+    modules.push({ kind: 'half_pipe', sStart: sp.sBase + 40, sEnd: sp.sBase + 105, zoneIndex: zi });
+    modules.push({ kind: 'guardrail_deck', sStart: sp.sBase + 115, sEnd: sp.sBase + 185, zoneIndex: zi });
+
+    if (z.themeId === 'highway' || z.themeId === 'subway' || z.themeId === 'alleys') {
+      modules.push({ kind: 'graffiti_arch', s: sp.sBase + 95, zoneIndex: zi });
+      modules.push({ kind: 'graffiti_arch', s: sp.sBase + 320, zoneIndex: zi });
+    }
+    if (z.themeId === 'rooftops' || z.themeId === 'alleys') {
+      modules.push({ kind: 'hvac_rooftop', s: sp.sBase + 60, side: sideA, zoneIndex: zi });
+      modules.push({ kind: 'steam_pipes', s: sp.sBase + 260, side: sideB, zoneIndex: zi });
+    }
+    if (z.themeId === 'dock') {
+      modules.push({ kind: 'crane_rig', s: sp.sBase + 180, side: sideA, zoneIndex: zi });
+      modules.push({ kind: 'crane_rig', s: sp.sBase + 410, side: sideB, zoneIndex: zi });
+    }
+    if (z.themeId === 'amusement') {
+      modules.push({ kind: 'ferris_wheel', s: sp.sBase + 290, side: sideA, zoneIndex: zi });
+      modules.push({ kind: 'coaster_loop', s: sp.sBase + 140, zoneIndex: zi });
+    }
+    if (z.themeId === 'reservoir') {
+      modules.push({ kind: 'turbine_fan', s: sp.sBase + 160, zoneIndex: zi });
+      modules.push({ kind: 'turbine_fan', s: sp.sBase + 380, zoneIndex: zi });
+    }
+    if (z.themeId === 'bridge') {
+      modules.push({ kind: 'suspension_pylon', s: sp.sBase + 120, zoneIndex: zi });
+      modules.push({ kind: 'suspension_pylon', s: sp.sBase + 360, zoneIndex: zi });
+    }
+    if (z.themeId === 'cyber') {
+      modules.push({ kind: 'cyber_cubes', sStart: sp.sBase, sEnd: sp.sBase + sp.span, zoneIndex: zi });
+    }
+  }
+
+  // Sort walls/ramps/decks/rails cleanly by sStart
+  elevatedDecks.sort((a, b) => a.sStart - b.sStart);
+  walls.sort((a, b) => a.sStart - b.sStart);
+  walls.forEach((w, idx) => { w.id = idx; });
+  rails.sort((a, b) => a.sStart - b.sStart);
+  rails.forEach((r, idx) => { r.id = idx; });
+  ramps.sort((a, b) => a.sStart - b.sStart);
+  ramps.forEach((r, idx) => { r.id = idx; });
 
   function sampleTrack(s, out) {
     const clamped = Math.max(0, Math.min(TRACK_LENGTH, s));
@@ -382,24 +630,47 @@ export function createTrack() {
     return target;
   }
 
-  function getFloorY(s, x = 0) {
+  function getFloorY(s, x = 0, currentY = 0) {
+    let yFloor = 0;
+
     for (let i = 0; i < gaps.length; i++) {
       const g = gaps[i];
       if (s >= g.sStart && s <= g.sEnd) {
-        // Sidewalk catwalks at extreme outer edges stay at y = 0; main deck drops to lower catch-deck
-        if (Math.abs(x) > 7.8) return 0;
-        const entryEnd = g.sStart + 6;
-        const exitStart = g.sEnd - 12;
-        if (s < entryEnd) {
-          return lerp(0, g.dropY, (s - g.sStart) / 6);
+        if (g.kind === 'split_bridge') {
+          if (Math.abs(x) >= 2.6) {
+            yFloor = 0;
+          } else {
+            const entryEnd = g.sStart + 5;
+            const exitStart = g.sEnd - 10;
+            if (s < entryEnd) yFloor = lerp(0, g.dropY, (s - g.sStart) / 5);
+            else if (s > exitStart) yFloor = lerp(g.dropY, 0, (s - exitStart) / 10);
+            else yFloor = g.dropY;
+          }
+        } else {
+          if (Math.abs(x) > 7.8) {
+            yFloor = 0;
+          } else {
+            const entryEnd = g.sStart + 6;
+            const exitStart = g.sEnd - 12;
+            if (s < entryEnd) yFloor = lerp(0, g.dropY, (s - g.sStart) / 6);
+            else if (s > exitStart) yFloor = lerp(g.dropY, 0, (s - exitStart) / 12);
+            else yFloor = g.dropY;
+          }
         }
-        if (s > exitStart) {
-          return lerp(g.dropY, 0, (s - exitStart) / 12);
-        }
-        return g.dropY;
+        break;
       }
     }
-    return 0;
+
+    for (let i = 0; i < elevatedDecks.length; i++) {
+      const d = elevatedDecks[i];
+      if (s >= d.sStart && s <= d.sEnd && x >= d.xMin && x <= d.xMax) {
+        if (currentY >= d.height - 1.15 && d.height > yFloor) {
+          yFloor = d.height;
+        }
+      }
+    }
+
+    return yFloor;
   }
 
   function getRampSurface(s, x) {
@@ -418,20 +689,25 @@ export function createTrack() {
   }
 
   return {
+    seed: numericSeed,
+    mapName,
+    zones,
     length: TRACK_LENGTH,
     stepM: STEP_M,
     frames,
     gaps,
     ramps,
+    elevatedDecks,
     walls,
     rails,
     glassWalls,
     windTunnels,
+    modules,
     landmarks: {
       trojanTower: {
-        x: -150 * worldScale,
-        z: -1390 * worldScale,
-        topY: 270 * worldScale
+        x: trojanCenter.x * worldScale,
+        z: trojanCenter.z * worldScale,
+        topY: trojanCenter.topY * worldScale
       }
     },
     sampleTrack,

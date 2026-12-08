@@ -62,6 +62,8 @@ export function createHudController(handlers) {
     hostControls: document.getElementById('host-controls'),
     selectRacersRoom: document.getElementById('select-racers-room'),
     toggleBotsRoom: document.getElementById('toggle-bots-room'),
+    roomMapName: document.getElementById('room-map-name'),
+    btnRerollMap: document.getElementById('btn-reroll-map'),
     roomRoster: document.getElementById('room-roster'),
     btnReady: document.getElementById('btn-ready'),
     btnStartRace: document.getElementById('btn-start-race'),
@@ -71,6 +73,7 @@ export function createHudController(handlers) {
     hudTotal: document.getElementById('hud-total'),
     hudZone: document.getElementById('hud-zone'),
     hudTimer: document.getElementById('hud-timer'),
+    hudZoneTicks: document.getElementById('hud-zone-ticks'),
     hudPips: document.getElementById('hud-pips'),
     hudScore: document.getElementById('hud-score'),
     hudCombo: document.getElementById('hud-combo'),
@@ -244,6 +247,12 @@ export function createHudController(handlers) {
     el.toggleBotsRoom.disabled = !amHost;
     el.selectRacersRoom.value = String(room.targetRacers);
     el.toggleBotsRoom.checked = Boolean(room.fillBots);
+    if (el.roomMapName) {
+      el.roomMapName.textContent = room.mapName ? `${room.mapName} (#${room.mapSeed})` : 'RANDOM COURSE';
+    }
+    if (el.btnRerollMap) {
+      el.btnRerollMap.disabled = !amHost;
+    }
 
     const canStart = amHost && (room.fillBots || room.members.length >= 2);
     el.btnStartRace.disabled = !canStart;
@@ -280,6 +289,14 @@ export function createHudController(handlers) {
         `;
       }
       el.roomRoster.appendChild(card);
+    }
+  }
+
+  function updateTrackZones(zones) {
+    if (!el.hudZoneTicks || !zones || zones.length < 4) return;
+    const spans = el.hudZoneTicks.querySelectorAll('span');
+    for (let i = 0; i < 4 && i < spans.length; i++) {
+      spans[i].textContent = zones[i].shortName || zones[i].name;
     }
   }
 
@@ -333,7 +350,8 @@ export function createHudController(handlers) {
     el.hudTimer.textContent = formatRaceTime(raceTimeMs);
 
     const frame = track.sampleTrack(localRacer.s);
-    const zone = ZONES[frame.zoneIndex] || ZONES[0];
+    const zoneList = track.zones || ZONES;
+    const zone = zoneList[frame.zoneIndex] || zoneList[0];
     el.hudZone.textContent = zone.name;
 
     const kmh = Math.round((localRacer.vs || 0) * 3.6);
@@ -359,7 +377,7 @@ export function createHudController(handlers) {
     }
 
     // Air-Cushion Landing prompt when falling after significant air
-    const floorY = track.getFloorY(localRacer.s, localRacer.x);
+    const floorY = track.getFloorY(localRacer.s, localRacer.x, localRacer.y);
     const showLandCue =
       (localRacer.flags & STATE_AIR) !== 0 &&
       localRacer.vy < -2.0 &&
@@ -373,7 +391,7 @@ export function createHudController(handlers) {
     if (localRacer.flags & STATE_FIRE) pills.push({ t: '🔥 FIRE~~~! FINAL TOWER', cls: 'danger' });
     if (localRacer.flags & STATE_ULT) pills.push({ t: `👑 ${roadInfo.regaliaShort} 發動中`, cls: 'cyan' });
     if (localRacer.flags & STATE_GLIDE) pills.push({ t: '🕊️ SKY GLIDE', cls: 'cyan' });
-    if (localRacer.flags & (STATE_WALL_L | STATE_WALL_R)) pills.push({ t: '⚡ WALL RIDE', cls: '' });
+    if (localRacer.flags & (STATE_WALL_L | STATE_WALL_R)) pills.push({ t: '⚡ WALL CLIMB', cls: '' });
     if (localRacer.flags & STATE_GRIND) pills.push({ t: '⚡ RAIL GRIND', cls: '' });
     if (localRacer.flags & STATE_SLIPSTREAM) pills.push({ t: '💨 SLIPSTREAM 氣流牽引', cls: 'cyan' });
     if (localRacer.flags & STATE_TURBULENCE) pills.push({ t: '⚠ TURBULENCE 亂流', cls: 'danger' });
@@ -479,6 +497,7 @@ export function createHudController(handlers) {
   el.toggleBotsRoom.addEventListener('change', () =>
     handlers.onRoomConfig?.({ fillBots: el.toggleBotsRoom.checked })
   );
+  el.btnRerollMap?.addEventListener('click', () => handlers.onRerollMap?.());
   el.btnReady.addEventListener('click', () => handlers.onToggleReady?.());
   el.btnStartRace.addEventListener('click', () => handlers.onStartRace?.());
   el.btnRematch.addEventListener('click', () => handlers.onRematch?.());
@@ -512,6 +531,7 @@ export function createHudController(handlers) {
     updateMuteLabel,
     renderOpenRooms,
     renderRoomState,
+    updateTrackZones,
     showScreen,
     showToast,
     setupRacePips,

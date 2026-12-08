@@ -16,12 +16,18 @@ import {
 import { computeBotInput } from '../shared/bot.js';
 import { createRacerState, stepRacer, updateRanks } from '../shared/physics.js';
 import { encodeSnapshot } from '../shared/protocol.js';
+import { createTrack } from '../shared/track.js';
+
+function randomMapSeed() {
+  return (Math.floor(Math.random() * 0x7fffffff) + 1) >>> 0;
+}
 
 export class RaceRoom {
-  constructor(code, track, onEmpty) {
+  constructor(code, onEmptyOrTrack, maybeOnEmpty) {
     this.code = code;
-    this.track = track;
-    this.onEmpty = onEmpty;
+    this.onEmpty = typeof onEmptyOrTrack === 'function' ? onEmptyOrTrack : maybeOnEmpty;
+    this.mapSeed = randomMapSeed();
+    this.track = createTrack(this.mapSeed);
 
     this.phase = PHASE.LOBBY;
     this.targetRacers = 8;
@@ -63,7 +69,9 @@ export class RaceRoom {
       humanCount: this.humans.size,
       targetRacers: this.targetRacers,
       fillBots: this.fillBots,
-      phase: this.phase
+      phase: this.phase,
+      mapSeed: this.mapSeed,
+      mapName: this.track.mapName
     };
   }
 
@@ -92,6 +100,8 @@ export class RaceRoom {
       fillBots: this.fillBots,
       hostSlot: this.hostClientId && this.humans.has(this.hostClientId) ? this.humans.get(this.hostClientId).slot : 0,
       countdownMs: Math.max(0, Math.round(this.countdownMs)),
+      mapSeed: this.mapSeed,
+      mapName: this.track.mapName,
       members
     };
   }
@@ -308,6 +318,8 @@ export class RaceRoom {
     this.broadcastJson({
       type: 'race_started',
       code: this.code,
+      mapSeed: this.mapSeed,
+      mapName: this.track.mapName,
       countdownMs: this.countdownMs,
       roster: rosterConfigs
     });
@@ -318,6 +330,13 @@ export class RaceRoom {
     return { ok: true };
   }
 
+  rerollMap(clientId) {
+    if (clientId !== this.hostClientId || this.phase !== PHASE.LOBBY) return;
+    this.mapSeed = randomMapSeed();
+    this.track = createTrack(this.mapSeed);
+    this.broadcastRoomState();
+  }
+
   rematch(clientId) {
     if (clientId !== this.hostClientId) return;
     if (this.phase !== PHASE.FINISHED) return;
@@ -325,6 +344,8 @@ export class RaceRoom {
     this.phase = PHASE.LOBBY;
     this.countdownMs = 0;
     this.racers = [];
+    this.mapSeed = randomMapSeed();
+    this.track = createTrack(this.mapSeed);
     for (const h of this.humans.values()) {
       h.ready = false;
       h.inputMask = 0;
