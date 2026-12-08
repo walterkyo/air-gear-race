@@ -144,69 +144,23 @@ let prevLocalFlags = 0;
 let prevLocalTrickTimer = 0;
 let pendingInviteJoin = null;
 
-// Input handling (Keyboard + Mobile Gestures + Gyroscope + Shift-Toggle Boost)
+// Input handling (Keyboard + Left/Right Split Screen Gestures + Shift-Toggle Boost)
 const keysDown = new Set();
 let boostToggled = false;
 
 let mobileFwdTimer = 0;
 let mobileThrottle = 1.0;
+let mobileSteerAxis = 0;
+let mobileSteerTimer = 0;
 let mobileJumpTimer = 0;
 let mobileTrickTimer = 0;
 let mobileUltTimer = 0;
-
-let gyroSteerAxis = 0;
-let gyroListening = false;
-
-function handleDeviceOrientation(e) {
-  const isLandscape = window.innerWidth > window.innerHeight;
-  let rawDeg = isLandscape ? (e.beta ?? 0) : (e.gamma ?? 0);
-  if (isLandscape && window.screen?.orientation?.angle === 270) {
-    rawDeg = -rawDeg;
-  }
-  const deadzone = 4;
-  const maxTilt = 32;
-  if (Math.abs(rawDeg) <= deadzone) {
-    gyroSteerAxis = 0;
-    return;
-  }
-  const sign = rawDeg > 0 ? 1 : -1;
-  const norm = Math.min(1, (Math.abs(rawDeg) - deadzone) / (maxTilt - deadzone));
-  gyroSteerAxis = sign * norm;
-}
-
-async function enableGyroscope(fromExplicitButton = false) {
-  if (typeof window === 'undefined' || !('DeviceOrientationEvent' in window)) return;
-  const needsPermission = typeof DeviceOrientationEvent.requestPermission === 'function';
-  if (needsPermission) {
-    try {
-      const res = await DeviceOrientationEvent.requestPermission();
-      if (res === 'granted') {
-        if (!gyroListening) {
-          window.addEventListener('deviceorientation', handleDeviceOrientation);
-          gyroListening = true;
-        }
-        hud.setGyroPromptVisible(false);
-      } else if (fromExplicitButton) {
-        hud.showToast('請允許動作與方向感測器以使用陀螺儀轉向');
-      }
-    } catch {
-      if (fromExplicitButton) hud.setGyroPromptVisible(true);
-    }
-  } else {
-    if (!gyroListening) {
-      window.addEventListener('deviceorientation', handleDeviceOrientation);
-      gyroListening = true;
-    }
-    hud.setGyroPromptVisible(false);
-  }
-}
 
 window.addEventListener('keydown', (e) => {
   audio.unlock();
   if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT')) return;
   if ((e.code === 'ShiftLeft' || e.code === 'ShiftRight') && !e.repeat) {
     boostToggled = !boostToggled;
-    hud.setBoostToggled(boostToggled);
   }
   keysDown.add(e.code);
   if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
@@ -219,11 +173,63 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', () => {
   keysDown.clear();
   boostToggled = false;
-  hud.setBoostToggled(false);
 });
 
-// Touch Gesture Tracking (Left: top-to-bottom swipe = pump forward; Right: bottom-to-top swipe = jump)
+// Touch & Drag Gesture Tracking:
+// - Left half: swipe down = accelerate (fast swipe auto-triggers boost)
+// - Right half: swipe left/right = steer left/right, swipe up = jump / air-cushion landing
 const activeTouches = new Map();
+let activeMouseGesture = null;
+
+function createGestureRecord(clientX, clientY) {
+  return {
+    side: clientX < window.innerWidth * 0.5 ? 'left' : 'right',
+    startX: clientX,
+    startY: clientY,
+    anchorX: clientX,
+    lastX: clientX,
+    lastY: clientY,
+    lastTime: performance.now(),
+    jumped: false
+  };
+}
+
+function processGestureMove(rec, clientX, clientY, now) {
+  const dx = clientX - rec.lastX;
+  const dy = clientY - rec.lastY;
+  const dtMs = Math.max(8, now - rec.lastTime);
+
+  if (rec.side === 'left') {
+    // Top-to-bottom swipe pumps forward; faster swipe = stronger acceleration & auto-boost
+    if (dy > 2) {
+      const pxPerSec = (dy / dtMs) * 1000;
+      const speedRatio = Math.max(0.65, Math.min(1.65, 0.55 + pxPerSec / 950));
+      mobileThrottle = Math.max(mobileThrottle * 0.85, speedRatio);
+      mobileFwdTimer = 0.44;
+    }
+  } else {
+    // Re-anchor horizontal origin on direction reversal so back-and-forth swiping is instant
+    const prevOffsetX = rec.lastX - rec.anchorX;
+    if ((prevOffsetX > 4 && dx < -4) || (prevOffsetX < -4 && dx > 4)) {
+      rec.anchorX = rec.lastX;
+    }
+    const offsetX = clientX - rec.anchorX;
+    if (Math.abs(offsetX) >= 8 && Math.abs(dx) >= Math.abs(dy) * 0.5) {
+      mobileSteerAxis = Math.max(-1, Math.min(1, offsetX / 42));
+      mobileSteerTimer = 0.24;
+    }
+
+    // Bottom-to-top swipe on right half triggers Jump / Air-Cushion Landing
+    if (!rec.jumped && rec.startY - clientY >= 24 && -dy > Math.abs(dx) * 0.65) {
+      mobileJumpTimer = 0.16;
+      rec.jumped = true;
+    }
+  }
+
+  rec.lastX = clientX;
+  rec.lastY = clientY;
+  rec.lastTime = now;
+}
 
 function onTouchStart(e) {
   if (appMode !== 'race') return;
@@ -231,13 +237,7 @@ function onTouchStart(e) {
   if (e.cancelable) e.preventDefault();
   audio.unlock();
   for (const t of e.changedTouches) {
-    activeTouches.set(t.identifier, {
-      side: t.clientX < window.innerWidth * 0.5 ? 'left' : 'right',
-      startY: t.clientY,
-      lastY: t.clientY,
-      lastTime: performance.now(),
-      jumped: false
-    });
+    activeTouches.set(t.identifier, createGestureRecord(t.clientX, t.clientY));
   }
 }
 
@@ -248,28 +248,7 @@ function onTouchMove(e) {
   for (const t of e.changedTouches) {
     const rec = activeTouches.get(t.identifier);
     if (!rec) continue;
-    const dy = t.clientY - rec.lastY;
-    const dtMs = Math.max(8, now - rec.lastTime);
-
-    if (rec.side === 'left') {
-      // Top-to-bottom swipe pumps forward; faster swipe = stronger acceleration
-      if (dy > 2) {
-        const pxPerSec = (dy / dtMs) * 1000;
-        const speedRatio = Math.max(0.65, Math.min(1.65, 0.55 + pxPerSec / 950));
-        mobileThrottle = Math.max(mobileThrottle * 0.85, speedRatio);
-        mobileFwdTimer = 0.44;
-      }
-    } else if (!rec.jumped) {
-      // Bottom-to-top swipe on right half triggers Jump / Air-Cushion Landing
-      const totalUp = rec.startY - t.clientY;
-      if (totalUp >= 26) {
-        mobileJumpTimer = 0.14;
-        rec.jumped = true;
-      }
-    }
-
-    rec.lastY = t.clientY;
-    rec.lastTime = now;
+    processGestureMove(rec, t.clientX, t.clientY, now);
   }
 }
 
@@ -286,6 +265,24 @@ window.addEventListener('touchstart', onTouchStart, { passive: false });
 window.addEventListener('touchmove', onTouchMove, { passive: false });
 window.addEventListener('touchend', onTouchEnd, { passive: false });
 window.addEventListener('touchcancel', onTouchEnd, { passive: true });
+
+// Mouse drag support for desktop gesture testing without affecting touch devices
+window.addEventListener('pointerdown', (e) => {
+  if (appMode !== 'race' || e.pointerType !== 'mouse' || e.button !== 0) return;
+  if (e.target && e.target.closest('button')) return;
+  audio.unlock();
+  activeMouseGesture = createGestureRecord(e.clientX, e.clientY);
+});
+window.addEventListener('pointermove', (e) => {
+  if (appMode !== 'race' || e.pointerType !== 'mouse' || !activeMouseGesture) return;
+  processGestureMove(activeMouseGesture, e.clientX, e.clientY, performance.now());
+});
+window.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'mouse') activeMouseGesture = null;
+});
+window.addEventListener('pointercancel', (e) => {
+  if (e.pointerType === 'mouse') activeMouseGesture = null;
+});
 
 // Block iOS Safari pinch-zoom, long-press context menu, and accidental text selection during race
 for (const evName of ['gesturestart', 'gesturechange', 'gestureend']) {
@@ -309,17 +306,22 @@ window.addEventListener('selectstart', (e) => {
 function readPlayerInput() {
   let m = 0;
   const keyFwd = keysDown.has('KeyW') || keysDown.has('ArrowUp');
+  const keyLeft = keysDown.has('KeyA') || keysDown.has('ArrowLeft');
+  const keyRight = keysDown.has('KeyD') || keysDown.has('ArrowRight');
+  const gestureLeft = mobileSteerTimer > 0 && mobileSteerAxis < -0.15;
+  const gestureRight = mobileSteerTimer > 0 && mobileSteerAxis > 0.15;
+
   if (keyFwd || mobileFwdTimer > 0) m |= INPUT_FWD;
   if (keysDown.has('KeyS') || keysDown.has('ArrowDown')) m |= INPUT_BACK;
-  if (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) m |= INPUT_LEFT;
-  if (keysDown.has('KeyD') || keysDown.has('ArrowRight')) m |= INPUT_RIGHT;
+  if (keyLeft || gestureLeft) m |= INPUT_LEFT;
+  if (keyRight || gestureRight) m |= INPUT_RIGHT;
   if (keysDown.has('Space') || mobileJumpTimer > 0) m |= INPUT_JUMP;
-  if (boostToggled) m |= INPUT_BOOST;
+  if (boostToggled || (mobileFwdTimer > 0 && mobileThrottle >= 1.15)) m |= INPUT_BOOST;
   if (keysDown.has('KeyE') || keysDown.has('KeyQ') || mobileTrickTimer > 0) m |= INPUT_TRICK1;
   if (keysDown.has('KeyF') || mobileUltTimer > 0) m |= INPUT_ULT;
 
-  const digitalSteer = ((m & INPUT_RIGHT) ? 1 : 0) - ((m & INPUT_LEFT) ? 1 : 0);
-  const steerAxis = digitalSteer !== 0 ? digitalSteer : gyroSteerAxis;
+  const keySteer = (keyRight ? 1 : 0) - (keyLeft ? 1 : 0);
+  const steerAxis = keySteer !== 0 ? keySteer : (mobileSteerTimer > 0 ? mobileSteerAxis : 0);
   const throttle = keyFwd ? 1.0 : (mobileFwdTimer > 0 ? mobileThrottle : 1.0);
   return { inputMask: m, steerAxis, throttle };
 }
@@ -451,12 +453,10 @@ const hud = createHudController({
   },
   onQuickPlay: (profile) => {
     audio.unlock();
-    enableGyroscope(false);
     network.sendJson({ type: 'quick_play', ...profile });
   },
   onCreateRoom: (payload) => {
     audio.unlock();
-    enableGyroscope(false);
     network.sendJson({ type: 'create_room', ...payload });
   },
   onJoinRoom: (code, profile) => {
@@ -482,7 +482,6 @@ const hud = createHudController({
   },
   onStartRace: () => {
     audio.unlock();
-    enableGyroscope(false);
     network.sendJson({ type: 'start_race' });
   },
   onRematch: () => {
@@ -492,11 +491,6 @@ const hud = createHudController({
     const muted = audio.toggleMute();
     hud.updateMuteLabel(muted);
   },
-  onTouchBoost: () => {
-    audio.unlock();
-    boostToggled = !boostToggled;
-    hud.setBoostToggled(boostToggled);
-  },
   onTouchTrick: () => {
     audio.unlock();
     mobileTrickTimer = 0.14;
@@ -504,9 +498,6 @@ const hud = createHudController({
   onTouchUlt: () => {
     audio.unlock();
     mobileUltTimer = 0.14;
-  },
-  onEnableGyro: () => {
-    enableGyroscope(true);
   }
 });
 hud.updateTrackZones(track.zones);
@@ -522,15 +513,15 @@ function startLocalRaceView(roster, countdownMs) {
   prevInputMask = 0;
   boostToggled = false;
   mobileFwdTimer = 0;
+  mobileThrottle = 1.0;
+  mobileSteerAxis = 0;
+  mobileSteerTimer = 0;
   mobileJumpTimer = 0;
   mobileTrickTimer = 0;
   mobileUltTimer = 0;
-  hud.setBoostToggled(false);
-  if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function' && !gyroListening) {
-    hud.setGyroPromptVisible(true);
-  } else {
-    enableGyroscope(false);
-  }
+  activeTouches.clear();
+  activeMouseGesture = null;
+  hud.setGestureFeedback({});
   physAccum = 0;
   visualOffset = { s: 0, x: 0, y: 0 };
   camShake = 0;
@@ -797,14 +788,15 @@ function animate() {
       localWorld.events = [];
 
       mobileFwdTimer = Math.max(0, mobileFwdTimer - FIXED_DT);
+      mobileSteerTimer = Math.max(0, mobileSteerTimer - FIXED_DT);
       mobileJumpTimer = Math.max(0, mobileJumpTimer - FIXED_DT);
       mobileTrickTimer = Math.max(0, mobileTrickTimer - FIXED_DT);
       mobileUltTimer = Math.max(0, mobileUltTimer - FIXED_DT);
       if (mobileFwdTimer <= 0) mobileThrottle = 1.0;
+      if (mobileSteerTimer <= 0) mobileSteerAxis = 0;
 
       if (boostToggled && localRacer.energy <= 1) {
         boostToggled = false;
-        hud.setBoostToggled(false);
       }
 
       const { inputMask, steerAxis, throttle } = readPlayerInput();
@@ -825,6 +817,15 @@ function animate() {
       prevLocalFlags = localRacer.flags;
       prevLocalTrickTimer = localRacer.trickTimer;
     }
+  }
+
+  if (appMode === 'race') {
+    hud.setGestureFeedback({
+      leftPump: mobileFwdTimer > 0 || keysDown.has('KeyW') || keysDown.has('ArrowUp'),
+      rightUp: mobileJumpTimer > 0 || keysDown.has('Space'),
+      rightLeft: (mobileSteerTimer > 0 && mobileSteerAxis < -0.15) || keysDown.has('KeyA') || keysDown.has('ArrowLeft'),
+      rightRight: (mobileSteerTimer > 0 && mobileSteerAxis > 0.15) || keysDown.has('KeyD') || keysDown.has('ArrowRight')
+    });
   }
 
   // Smooth exponential decay of reconciliation offset

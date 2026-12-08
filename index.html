@@ -197,19 +197,36 @@
       <div class="hud-center">
         <div id="hud-countdown" class="countdown-banner hidden">3</div>
         <div id="hud-status-pills" class="status-pills"></div>
-        <div id="mobile-gesture-hint" class="mobile-gesture-hint hidden">
-          左半邊向下滑加速｜左右傾斜轉向｜右半邊向上滑跳躍
+        <div id="gesture-zones-overlay" class="gesture-zones-overlay" aria-label="操控提示">
+          <div id="gesture-guide-left" class="gesture-guide-card gesture-left">
+            <div class="gesture-badge">左半屏幕</div>
+            <div class="gesture-icon-col">
+              <span class="gesture-arrow arrow-down">⬇</span>
+              <div class="gesture-copy">
+                <strong>向下滑動</strong>
+                <small>加速 / 連滑開渦輪</small>
+              </div>
+            </div>
+          </div>
+          <div id="gesture-guide-right" class="gesture-guide-card gesture-right">
+            <div class="gesture-badge">右半屏幕</div>
+            <div class="gesture-dpad">
+              <div id="gesture-dir-up" class="dpad-pill dpad-up">⬆ 上滑：跳躍</div>
+              <div class="dpad-row">
+                <span id="gesture-dir-left" class="dpad-pill">⬅ 左滑：左移</span>
+                <span id="gesture-dir-right" class="dpad-pill">右滑：右移 ➡</span>
+              </div>
+            </div>
+          </div>
         </div>
-        <button id="btn-gyro-enable" class="gyro-btn hidden" type="button">📱 點擊啟用陀螺儀轉向</button>
         <div id="hud-land-prompt" class="land-prompt hidden">
           <div class="land-ring"></div>
-          <span>[SPACE / 右上滑] 完美著地!</span>
+          <span>[SPACE / 右邊上滑] 完美著地!</span>
         </div>
         <div id="hud-popups" class="popups-stack"></div>
       </div>
 
       <div id="touch-controls" class="touch-controls">
-        <button id="btn-touch-boost" class="touch-btn touch-boost" type="button">⚡ 加速<small>SHIFT</small></button>
         <button id="btn-touch-trick" class="touch-btn touch-trick" type="button">✨ 特技<small>E / 蓄能</small></button>
         <button id="btn-touch-ult" class="touch-btn touch-ult" type="button" disabled>👑 大絕<small>F</small></button>
       </div>

@@ -88,11 +88,12 @@ export function createHudController(handlers) {
     hudGaugeVal: document.getElementById('hud-gauge-val'),
     hudGaugeFill: document.getElementById('hud-gauge-fill'),
     hudUltReady: document.getElementById('hud-ult-ready'),
-    btnTouchBoost: document.getElementById('btn-touch-boost'),
     btnTouchTrick: document.getElementById('btn-touch-trick'),
     btnTouchUlt: document.getElementById('btn-touch-ult'),
-    btnGyroEnable: document.getElementById('btn-gyro-enable'),
-    mobileGestureHint: document.getElementById('mobile-gesture-hint'),
+    gestureGuideLeft: document.getElementById('gesture-guide-left'),
+    gestureDirUp: document.getElementById('gesture-dir-up'),
+    gestureDirLeft: document.getElementById('gesture-dir-left'),
+    gestureDirRight: document.getElementById('gesture-dir-right'),
 
     resultsWinner: document.getElementById('results-winner'),
     resultsTable: document.getElementById('results-table'),
@@ -416,22 +417,11 @@ export function createHudController(handlers) {
     }
   }
 
-  function setBoostToggled(active) {
-    if (el.btnTouchBoost) {
-      el.btnTouchBoost.classList.toggle('active', Boolean(active));
-      el.btnTouchBoost.innerHTML = active
-        ? '⚡ 加速中<small>SHIFT</small>'
-        : '⚡ 加速<small>SHIFT</small>';
-    }
-  }
-
-  function setGyroPromptVisible(visible) {
-    if (el.btnGyroEnable) {
-      el.btnGyroEnable.classList.toggle('hidden', !visible);
-    }
-    if (el.mobileGestureHint) {
-      el.mobileGestureHint.classList.toggle('hidden', visible);
-    }
+  function setGestureFeedback({ leftPump = false, rightUp = false, rightLeft = false, rightRight = false } = {}) {
+    el.gestureGuideLeft?.classList.toggle('is-active', Boolean(leftPump));
+    el.gestureDirUp?.classList.toggle('is-active', Boolean(rightUp));
+    el.gestureDirLeft?.classList.toggle('is-active', Boolean(rightLeft));
+    el.gestureDirRight?.classList.toggle('is-active', Boolean(rightRight));
   }
 
   function showResults(standings, mySlot, isHost) {
@@ -506,10 +496,6 @@ export function createHudController(handlers) {
   el.btnMuteLobby.addEventListener('click', () => handlers.onToggleMute?.());
   el.btnMuteRace.addEventListener('click', () => handlers.onToggleMute?.());
 
-  el.btnTouchBoost?.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    handlers.onTouchBoost?.();
-  });
   el.btnTouchTrick?.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     handlers.onTouchTrick?.();
@@ -517,10 +503,6 @@ export function createHudController(handlers) {
   el.btnTouchUlt?.addEventListener('pointerdown', (e) => {
     e.stopPropagation();
     handlers.onTouchUlt?.();
-  });
-  el.btnGyroEnable?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    handlers.onEnableGyro?.();
   });
 
   renderLoadoutSelectors();
@@ -538,8 +520,7 @@ export function createHudController(handlers) {
     showCountdown,
     pushPopup,
     updateRaceHud,
-    setBoostToggled,
-    setGyroPromptVisible,
+    setGestureFeedback,
     showResults
   };
 }

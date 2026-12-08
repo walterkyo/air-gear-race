@@ -1324,7 +1324,7 @@ kbd {
 /* Mobile Touch Action Buttons & Gesture Hint */
 .touch-controls {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   gap: 10px;
   margin-bottom: 10px;
@@ -1380,37 +1380,153 @@ kbd {
   cursor: default;
 }
 
-.gyro-btn {
-  pointer-events: auto;
-  cursor: pointer;
+/* Always-visible On-Screen Left / Right Gesture Guides */
+.gesture-zones-overlay {
   position: absolute;
-  top: 48px;
-  background: var(--yellow);
-  color: var(--ink);
-  border: 2.5px solid var(--ink);
-  box-shadow: 3px 3px 0 var(--ink);
-  padding: 6px 12px;
-  font-family: var(--font-zh);
-  font-weight: 900;
-  font-size: 12px;
+  inset: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 6px;
+  pointer-events: none;
+  z-index: 2;
 }
 
-.mobile-gesture-hint {
-  position: absolute;
-  top: 2px;
-  background: rgba(17, 19, 24, 0.76);
+.gesture-guide-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(17, 19, 24, 0.74);
   color: var(--paper);
-  border: 1.5px solid rgba(246, 243, 234, 0.4);
-  padding: 3px 10px;
+  border: 2.5px solid rgba(246, 243, 234, 0.55);
+  box-shadow: 4px 4px 0 rgba(17, 19, 24, 0.85);
+  padding: 8px 10px;
+  backdrop-filter: blur(4px);
+  transition: transform 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+
+.gesture-left {
+  transform: skewX(-4deg);
+  border-color: rgba(255, 224, 27, 0.65);
+}
+
+.gesture-left.is-active {
+  background: rgba(255, 122, 0, 0.88);
+  border-color: var(--yellow);
+  box-shadow: 0 0 18px rgba(255, 224, 27, 0.65), 4px 4px 0 var(--ink);
+  transform: skewX(-4deg) scale(1.04);
+}
+
+.gesture-right {
+  align-items: flex-end;
+  transform: skewX(-4deg);
+  border-color: rgba(0, 229, 255, 0.65);
+}
+
+.gesture-badge {
+  display: inline-block;
+  align-self: flex-start;
+  background: var(--yellow);
+  color: var(--ink);
+  border: 1.5px solid var(--ink);
+  padding: 1px 7px;
+  font-family: var(--font-tech);
+  font-weight: 900;
   font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.gesture-right .gesture-badge {
+  align-self: flex-end;
+  background: var(--cyan);
+}
+
+.gesture-icon-col {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.gesture-arrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 32px;
+  background: rgba(255, 224, 27, 0.18);
+  border: 2px solid var(--yellow);
+  color: var(--yellow);
+  font-size: 17px;
+  font-weight: 900;
+}
+
+.arrow-down {
+  animation: gestureArrowDown 1.35s ease-in-out infinite;
+}
+
+@keyframes gestureArrowDown {
+  0%, 100% {
+    transform: translateY(-2px);
+    opacity: 0.78;
+  }
+  50% {
+    transform: translateY(3px);
+    opacity: 1;
+  }
+}
+
+.gesture-copy {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+
+.gesture-copy strong {
+  font-size: 13px;
+  font-weight: 900;
+  color: var(--paper);
+}
+
+.gesture-copy small {
+  font-size: 10px;
+  color: var(--yellow);
   font-weight: 700;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .mobile-gesture-hint,
-  .gyro-btn {
-    display: none !important;
-  }
+.gesture-dpad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 5px;
+}
+
+.dpad-row {
+  display: flex;
+  gap: 5px;
+}
+
+.dpad-pill {
+  padding: 4px 8px;
+  border: 2px solid rgba(0, 229, 255, 0.55);
+  background: rgba(17, 19, 24, 0.65);
+  color: var(--paper);
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+  transition: transform 0.1s ease, background 0.1s ease, color 0.1s ease, border-color 0.1s ease;
+}
+
+.dpad-pill.is-active {
+  background: var(--cyan);
+  color: var(--ink);
+  border-color: var(--paper);
+  box-shadow: 0 0 12px rgba(0, 229, 255, 0.75);
+  transform: scale(1.06);
+}
+
+.dpad-up.is-active {
+  background: var(--lime);
+  box-shadow: 0 0 12px rgba(180, 255, 57, 0.8);
 }
 
 @media (max-width: 768px) {
@@ -1420,6 +1536,24 @@ kbd {
   }
   .touch-btn small {
     display: none;
+  }
+  .gesture-zones-overlay {
+    align-items: flex-end;
+    padding: 0 2px 10px;
+  }
+  .gesture-guide-card {
+    padding: 6px 7px;
+    gap: 4px;
+  }
+  .gesture-copy strong {
+    font-size: 12px;
+  }
+  .gesture-copy small {
+    font-size: 9px;
+  }
+  .dpad-pill {
+    padding: 3px 6px;
+    font-size: 10px;
   }
 }
 
